@@ -68,4 +68,7 @@ jobs:
       - name: Validate Docker Compose Configuration
         env:
           POSTGRES_PASSWORD: ci-validation-only
-        run: docker compose -f docker-compose.prod.yml config
+        # The compose file reads backend/.env, which is never committed
+        run: |
+          touch backend/.env
+          docker compose -f docker-compose.prod.yml config -q
