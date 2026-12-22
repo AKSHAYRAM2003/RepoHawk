@@ -1,0 +1,210 @@
+{
+ "name": "fastapi-template",
+ "url": "https://github.com/fastapi/full-stack-fastapi-template.git",
+ "commit": "7578e890e346fad139e34ce8900fd6b72ef7ccb1",
+ "holdout": false,
+ "components": [
+  {
+   "id": "web",
+   "aliases": [
+    "web app",
+    "frontend",
+    "react",
+    "dashboard"
+   ],
+   "paths": [
+    "frontend/src/"
+   ]
+  },
+  {
+   "id": "api",
+   "aliases": [
+    "fastapi",
+    "api server",
+    "backend api",
+    "rest api"
+   ],
+   "paths": [
+    "backend/app/main.py",
+    "backend/app/api/"
+   ]
+  },
+  {
+   "id": "db",
+   "aliases": [
+    "postgresql",
+    "postgres"
+   ],
+   "paths": [
+    "backend/app/models.py",
+    "backend/app/core/db.py"
+   ]
+  },
+  {
+   "id": "auth",
+   "aliases": [
+    "auth",
+    "authentication",
+    "login",
+    "jwt"
+   ],
+   "paths": [
+    "backend/app/core/security.py",
+    "backend/app/api/routes/login.py"
+   ]
+  },
+  {
+   "id": "email",
+   "aliases": [
+    "email",
+    "smtp"
+   ],
+   "paths": [
+    "backend/app/utils.py"
+   ]
+  },
+  {
+   "id": "proxy",
+   "aliases": [
+    "traefik",
+    "reverse proxy"
+   ],
+   "paths": []
+  },
+  {
+   "id": "adminer",
+   "aliases": [
+    "adminer"
+   ],
+   "paths": []
+  },
+  {
+   "id": "migrations",
+   "aliases": [
+    "alembic",
+    "migrations"
+   ],
+   "paths": [
+    "backend/app/alembic/"
+   ]
+  }
+ ],
+ "edges": [
+  [
+   "web",
+   "api"
+  ],
+  [
+   "api",
+   "db"
+  ],
+  [
+   "api",
+   "auth"
+  ],
+  [
+   "api",
+   "email"
+  ],
+  [
+   "proxy",
+   "web"
+  ],
+  [
+   "proxy",
+   "api"
+  ],
+  [
+   "adminer",
+   "db"
+  ],
+  [
+   "migrations",
+   "db"
+  ]
+ ],
+ "forbidden": [
+  "mongodb",
+  "stripe",
+  "kafka",
+  "dynamodb",
+  "lambda",
+  "s3",
+  "pusher",
+  "prometheus",
+  "grafana",
+  "replicate",
+  "elasticsearch",
+  "redis",
+  "celery",
+  "clerk"
+ ],
+ "questions": [
+  {
+   "q": "Where are the API routes registered?",
+   "files": [
+    "backend/app/api/main.py"
+   ]
+  },
+  {
+   "q": "How are passwords hashed?",
+   "files": [
+    "backend/app/core/security.py"
+   ]
+  },
+  {
+   "q": "Where are the database models defined?",
+   "files": [
+    "backend/app/models.py"
+   ]
+  },
+  {
+   "q": "How does login issue an access token?",
+   "files": [
+    "backend/app/api/routes/login.py",
+    "backend/app/core/security.py"
+   ]
+  },
+  {
+   "q": "How is the current user resolved from a request?",
+   "files": [
+    "backend/app/api/deps.py"
+   ]
+  },
+  {
+   "q": "Where are items created, updated and deleted over the API?",
+   "files": [
+    "backend/app/api/routes/items.py"
+   ]
+  },
+  {
+   "q": "How are emails sent?",
+   "files": [
+    "backend/app/utils.py"
+   ]
+  },
+  {
+   "q": "Where is configuration loaded from the environment?",
+   "files": [
+    "backend/app/core/config.py"
+   ]
+  },
+  {
+   "q": "How is the first superuser created?",
+   "files": [
+    "backend/app/core/db.py",
+    "backend/app/initial_data.py"
+   ]
+  },
+  {
+   "q": "Which component lets an admin add a user in the UI?",
+   "files": [
+    "frontend/src/components/Admin/AddUser.tsx"
+   ]
+  },
+  {
+   "q": "How are Kafka events consumed?",
+   "files": []
+  }
+ ]
+}

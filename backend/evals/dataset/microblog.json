@@ -1,0 +1,218 @@
+{
+ "name": "microblog",
+ "url": "https://github.com/miguelgrinberg/microblog.git",
+ "commit": "a975ef64864354867c88e0ed3a17ba7d17dca752",
+ "holdout": true,
+ "components": [
+  {
+   "id": "app",
+   "aliases": [
+    "flask",
+    "web app"
+   ],
+   "paths": [
+    "app/__init__.py",
+    "app/main/"
+   ]
+  },
+  {
+   "id": "auth",
+   "aliases": [
+    "auth",
+    "authentication"
+   ],
+   "paths": [
+    "app/auth/"
+   ]
+  },
+  {
+   "id": "api",
+   "aliases": [
+    "rest api",
+    "api"
+   ],
+   "paths": [
+    "app/api/"
+   ]
+  },
+  {
+   "id": "db",
+   "aliases": [
+    "database",
+    "sqlalchemy"
+   ],
+   "paths": [
+    "app/models.py"
+   ]
+  },
+  {
+   "id": "search",
+   "aliases": [
+    "elasticsearch",
+    "search"
+   ],
+   "paths": [
+    "app/search.py"
+   ]
+  },
+  {
+   "id": "queue",
+   "aliases": [
+    "redis",
+    "rq",
+    "task queue"
+   ],
+   "paths": [
+    "app/tasks.py"
+   ]
+  },
+  {
+   "id": "email",
+   "aliases": [
+    "email",
+    "mail"
+   ],
+   "paths": [
+    "app/email.py"
+   ]
+  },
+  {
+   "id": "translate",
+   "aliases": [
+    "translator",
+    "translation"
+   ],
+   "paths": [
+    "app/translate.py"
+   ]
+  }
+ ],
+ "edges": [
+  [
+   "app",
+   "auth"
+  ],
+  [
+   "app",
+   "db"
+  ],
+  [
+   "app",
+   "search"
+  ],
+  [
+   "app",
+   "queue"
+  ],
+  [
+   "app",
+   "translate"
+  ],
+  [
+   "auth",
+   "email"
+  ],
+  [
+   "auth",
+   "db"
+  ],
+  [
+   "api",
+   "db"
+  ],
+  [
+   "queue",
+   "email"
+  ],
+  [
+   "queue",
+   "db"
+  ]
+ ],
+ "forbidden": [
+  "mongodb",
+  "stripe",
+  "kafka",
+  "dynamodb",
+  "lambda",
+  "s3",
+  "pusher",
+  "prometheus",
+  "grafana",
+  "replicate",
+  "celery",
+  "postgresql",
+  "clerk",
+  "sentry"
+ ],
+ "questions": [
+  {
+   "q": "How is the application created and configured?",
+   "files": [
+    "app/__init__.py",
+    "config.py"
+   ]
+  },
+  {
+   "q": "How does full-text search work?",
+   "files": [
+    "app/search.py",
+    "app/models.py"
+   ]
+  },
+  {
+   "q": "How are posts exported in the background?",
+   "files": [
+    "app/tasks.py"
+   ]
+  },
+  {
+   "q": "How are emails sent?",
+   "files": [
+    "app/email.py"
+   ]
+  },
+  {
+   "q": "How is a post translated?",
+   "files": [
+    "app/translate.py"
+   ]
+  },
+  {
+   "q": "How does password reset work?",
+   "files": [
+    "app/auth/routes.py",
+    "app/auth/email.py"
+   ]
+  },
+  {
+   "q": "How do API clients get a token?",
+   "files": [
+    "app/api/tokens.py",
+    "app/api/auth.py"
+   ]
+  },
+  {
+   "q": "How is following another user stored?",
+   "files": [
+    "app/models.py"
+   ]
+  },
+  {
+   "q": "Where are error pages handled?",
+   "files": [
+    "app/errors/handlers.py"
+   ]
+  },
+  {
+   "q": "Which command line commands exist?",
+   "files": [
+    "app/cli.py"
+   ]
+  },
+  {
+   "q": "How is GraphQL implemented?",
+   "files": []
+  }
+ ]
+}
