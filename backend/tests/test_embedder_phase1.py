@@ -16,8 +16,18 @@ from dotenv import load_dotenv
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
 
 import chromadb
+import pytest
 from chromadb.config import Settings
 from app.core.embeddings import get_embeddings
+
+# This module is a live smoke test: it calls the real embedding service and
+# writes a persistent collection. That makes it unfit for an ordinary CI run,
+# where it either fails without credentials or leaves state behind. Opt in with
+# REPOHAWK_RUN_INTEGRATION=1, or run the file directly as the docstring shows.
+pytestmark = pytest.mark.skipif(
+    os.getenv("REPOHAWK_RUN_INTEGRATION") != "1",
+    reason="Live embedding/ChromaDB smoke test; set REPOHAWK_RUN_INTEGRATION=1 to run.",
+)
 
 TEST_REPO_ID = "test-phase1-validation"
 COLLECTION_NAME = f"repo_{TEST_REPO_ID.replace('-', '_')}"
@@ -48,7 +58,14 @@ def test_embedding_api():
     return vectors, dim
 
 
-def test_chromadb_store_and_query(vectors, dim):
+@pytest.fixture(scope="module")
+def embedded():
+    """Vectors for TEST_DOCUMENTS, shared by the tests below."""
+    return test_embedding_api()
+
+
+def test_chromadb_store_and_query(embedded):
+    vectors, dim = embedded
     print("\n=== Phase 1 Test: ChromaDB Store & Query ===")
 
     # Use a local path relative to backend/

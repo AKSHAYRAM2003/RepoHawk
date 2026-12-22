@@ -40,10 +40,13 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      - name: Setup Python 3.9
+      # Must match backend/Dockerfile (python:3.12-slim). On 3.9 the install
+      # step fails outright: pydantic 2.12+ requires Python >= 3.10, and 3.9 is
+      # past end of life.
+      - name: Setup Python 3.12
         uses: actions/setup-python@v5
         with:
-          python-version: "3.9"
+          python-version: "3.12"
           cache: 'pip'
 
       - name: Install Dependencies
@@ -63,4 +66,6 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Validate Docker Compose Configuration
+        env:
+          POSTGRES_PASSWORD: ci-validation-only
         run: docker compose -f docker-compose.prod.yml config
