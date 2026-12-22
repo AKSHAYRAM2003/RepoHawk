@@ -121,3 +121,27 @@ async def get_optional_user(
         return await get_current_user(request, db)
     except HTTPException:
         return None
+
+
+async def verify_repo_owner(db: AsyncSession, repo_id, user_id: uuid.UUID) -> None:
+    """
+    Raise 404 unless `repo_id` names a repo owned by `user_id`.
+
+    Any endpoint that takes a repo id from the request body or path must call
+    this before touching that repo's code, chunks or chat history — otherwise a
+    signed-in user could read another user's private repository by guessing or
+    harvesting its id. 404 (not 403) so the response doesn't confirm that a repo
+    with that id exists.
+    """
+    from app.models.repo import Repo
+
+    try:
+        rid = uuid.UUID(str(repo_id))
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(status_code=404, detail="Repo not found")
+
+    result = await db.execute(
+        select(Repo.id).where(Repo.id == rid, Repo.user_id == user_id)
+    )
+    if result.scalar_one_or_none() is None:
+        raise HTTPException(status_code=404, detail="Repo not found")

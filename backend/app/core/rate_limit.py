@@ -98,6 +98,7 @@ chat_message_limiter = RateLimiter(
     limit=settings.RATE_LIMIT_CHAT_PER_MINUTE,
     window_seconds=60,
     scope="chat_completion",
+    message="Too many messages. Please wait a minute and try again.",
 )
 
 # Without a limit an attacker can try passwords as fast as the network allows;

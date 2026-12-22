@@ -90,3 +90,15 @@ def test_blocked_message_is_about_signing_in():
     for _ in range(10):
         sign_in("a@example.com")
     assert "sign-in" in sign_in("a@example.com").detail
+
+
+def test_blocked_chat_message_is_about_messages():
+    request = SimpleNamespace(state=SimpleNamespace(user_id="u1"), client=None)
+
+    async def send_until_blocked():
+        for _ in range(rate_limit.chat_message_limiter.limit + 1):
+            await rate_limit.chat_message_limiter(request)
+
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(send_until_blocked())
+    assert "messages" in error.value.detail

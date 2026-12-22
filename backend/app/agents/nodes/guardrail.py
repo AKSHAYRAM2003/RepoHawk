@@ -38,7 +38,10 @@ async def run_input_guardrail(question: str) -> bool:
             SystemMessage(content=GUARDRAIL_SYSTEM_PROMPT),
             HumanMessage(content=question)
         ]
-        result = llm.invoke(messages)
+        # to_thread, not a bare invoke: llm.invoke blocks without ever awaiting,
+        # so inside this coroutine asyncio.wait_for below could never interrupt
+        # it and the timeout did nothing (a 3s limit still waited the full call).
+        result = await asyncio.to_thread(llm.invoke, messages)
         content = (getattr(result, "content", "") or "").strip().upper()
         if "BLOCK" in content:
             logger.warning(f"Guardrail BLOCKED prompt: '{question[:60]}...'")
@@ -58,13 +61,11 @@ def guardrail_node(state: Dict[str, Any]) -> Dict[str, Any]:
     """
     question = state.get("question", "")
     
-    # Run the async guardrail in a synchronous context
-    try:
-        loop = asyncio.get_running_loop()
-        is_safe = loop.run_until_complete(run_input_guardrail(question))
-    except RuntimeError:
-        # If no loop is running, just use asyncio.run
-        is_safe = asyncio.run(run_input_guardrail(question))
+    # This sync node must not run on the event loop thread; its caller uses
+    # asyncio.to_thread for that. The old code asked for the running loop and
+    # called run_until_complete on it, which always raises ("already running"),
+    # then fell through to asyncio.run, which also raises on a loop thread.
+    is_safe = asyncio.run(run_input_guardrail(question))
 
     if not is_safe:
         return {
