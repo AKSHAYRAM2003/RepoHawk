@@ -9,6 +9,9 @@ export interface ArchNodeData {
   type?: string;
   description?: string;
   tech?: string;
+  /** Files that prove this box exists, and a link to the analysed commit. */
+  files?: string[];
+  source_url?: string;
 }
 
 export interface DiagramNode {
@@ -26,6 +29,9 @@ export interface DiagramEdge {
   animated?: boolean;
   label?: string;
   relation?: string;
+  evidence?: string[];
+  /** Inferred from a matching URL path, not read from an import. */
+  unverified?: boolean;
 }
 
 export interface Diagram {

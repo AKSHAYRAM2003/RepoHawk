@@ -61,6 +61,7 @@ class AnalysisState(TypedDict, total=False):
     # Step 3: Git Cloner
     cloned_path: str                          # /tmp/repohawk/{repo_id}/
 
+    source_url: str                           # GitHub "blob" URL at the analysed commit
 
     # Step 4: AST Parser
     parsed_files: List[ParsedFile]

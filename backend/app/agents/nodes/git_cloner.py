@@ -144,8 +144,13 @@ def git_cloner_node(state: Dict[str, Any]) -> Dict[str, Any]:
             except Exception as scrub_err:
                 logger.warning(f"Could not scrub credential from clone remote: {scrub_err}")
 
+        # The commit is what makes the diagram's file links stay correct.
+        web_url = repo_url.rstrip("/").removesuffix(".git")
+        source_url = f"{web_url}/blob/{Repo(clone_path).head.commit.hexsha}/"
+
         return {
             "cloned_path": clone_path,
+            "source_url": source_url,
             "current_step": "cloning_complete",
             "progress_log": [f"✅ Cloned {repo_url} to {clone_path}"],
         }

@@ -272,7 +272,7 @@ function buildLayout(rawNodes: DiagramNode[], rawEdges: DiagramEdge[]) {
       style: {
         strokeWidth: isDataFlow ? 2.5 : 2,
         stroke: color,
-        strokeDasharray: isBuildDep ? "6 4" : undefined,
+        strokeDasharray: e.unverified ? "2 5" : isBuildDep ? "6 4" : undefined,
         opacity: 1,
       },
       zIndex: 5,
@@ -350,6 +350,7 @@ const LEGEND_EDGES = [
   { color: "#10b981", dash: false, label: "Data Flow" },
   { color: "#6366f1", dash: false, label: "Control Flow" },
   { color: "#64748b", dash: true,  label: "Build Dep" },
+  { color: "#6366f1", dash: true,  label: "Unverified (dotted)" },
 ];
 
 function DiagramLegend() {
@@ -790,7 +791,7 @@ function DiagramInner({ rawNodes, rawEdges, containerRef, repoName }: {
         </div>
       </div>
 
-      <MetadataPanel node={selectedNode} onClose={() => setSelectedNode(null)} />
+      <MetadataPanel node={selectedNode} nodes={rawNodes} edges={rawEdges} onClose={() => setSelectedNode(null)} />
     </div>
   );
 }
