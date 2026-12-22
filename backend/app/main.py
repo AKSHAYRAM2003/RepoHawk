@@ -59,7 +59,6 @@ _ALLOWED_ORIGIN_PATTERNS = [
     _re.compile(r"^https://www\.repohawk\.app$"),
     _re.compile(r"^https://api\.repohawk\.app$"),
     _re.compile(r"^https://repohawk(-git-[a-z0-9\-]+)?-akshayram\.vercel\.app$"),
-    _re.compile(r"^https://repohawk[a-z0-9\-]*\.vercel\.app$"),
     _re.compile(r"^http://localhost(:\d+)?$"),
     _re.compile(r"^http://127\.0\.0\.1(:\d+)?$"),
 ]
@@ -125,11 +124,15 @@ app = FastAPI(title="RepoHawk API", version="1.0.0", lifespan=lifespan)
 
 # Security and CORS setup
 # allow_origins covers production + localhost (static, fast path)
-# allow_origin_regex covers Vercel preview deployments (dynamic sub-domains)
+# allow_origin_regex covers this account's Vercel preview deployments.
+# It must stay anchored and account-scoped: `repohawk[a-z0-9-]*.vercel.app`
+# would match a project anyone could create (e.g. repohawk-evil.vercel.app),
+# and with allow_credentials=True that origin could call this API with the
+# signed-in user's cookies.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_origins,
-    allow_origin_regex=r"https://repohawk[a-z0-9\-]*\.vercel\.app",
+    allow_origin_regex=r"^https://repohawk(-git-[a-z0-9\-]+)?-akshayram\.vercel\.app$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
