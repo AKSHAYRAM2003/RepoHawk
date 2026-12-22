@@ -18,8 +18,13 @@ logger = logging.getLogger("repohawk.github")
 
 def verify_webhook_signature(payload: bytes, signature_header: str) -> bool:
     if not settings.GITHUB_WEBHOOK_SECRET:
-        logger.warning("GITHUB_WEBHOOK_SECRET not set — skipping webhook verification")
-        return True
+        # Fail closed. Without a secret there is no way to tell GitHub's calls
+        # from anyone else's, and this endpoint creates and deletes records.
+        logger.error(
+            "GITHUB_WEBHOOK_SECRET is not set — rejecting webhook. Set it to the "
+            "secret configured on the GitHub App to enable webhook delivery."
+        )
+        return False
     expected = "sha256=" + hmac.new(
         settings.GITHUB_WEBHOOK_SECRET.encode(),
         payload,
@@ -174,10 +179,13 @@ async def handle_push_event(db: AsyncSession, installation_id: int, repo_name: s
         prefs = await get_preferences(db, install.user_id)
         if not prefs.push_events:
             return
+        # No analysis is dispatched here. The notification used to claim
+        # "Auto-analysis triggered", which was never true and left users waiting
+        # for a result that never came; say what actually happens instead.
         await _create_notification(
             db, install.user_id, "push_detected",
             f"New push to {owner}/{repo_name} ({branch})",
-            f"Auto-analysis triggered for {branch}",
+            f"Open the repo to re-analyze it with the latest {branch} commit.",
             f"/repo/{gr.id}",
         )
         await db.commit()

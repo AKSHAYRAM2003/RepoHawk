@@ -10,6 +10,7 @@ from datetime import datetime
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, update
 from app.models.repo import Repo
+from app.models.user import User
 from app.models.diagram import Diagram
 from app.models.notification import Notification
 from app.agents.graph import analysis_graph
@@ -89,8 +90,18 @@ async def run_repo_analysis(repo_id: uuid.UUID, db_factory):
             await _safe_commit(db)
 
             # 2. Invoke Analysis Graph
+            # A private repo cannot be cloned anonymously. The UI lists the
+            # user's private repos, so without their OAuth token those analyses
+            # always failed at the clone step.
+            owner_token = None
+            if repo.user_id:
+                owner_token = (
+                    await db.execute(select(User.github_access_token).where(User.id == repo.user_id))
+                ).scalar_one_or_none()
+
             initial_state = {
                 "repo_url": repo.github_url,
+                "github_token": owner_token or "",
                 "repo_id": str(repo.id),
                 "progress_log": [],
                 "parsed_files": [],

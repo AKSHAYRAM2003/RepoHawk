@@ -7,12 +7,15 @@ Input:  AnalysisState with cloned_path
 Output: AnalysisState with parsed_files, total_files, successfully_parsed
 """
 
+import logging
 import os
 from typing import Dict, Any, List, Optional, Tuple
 
 from tree_sitter import Language, Parser
 
 from app.agents.state import ParsedFile
+
+logger = logging.getLogger("repohawk.ast_parser")
 
 
 # --- Language Registry ---
@@ -50,6 +53,17 @@ SKIP_FILES = {
     ".DS_Store", "Thumbs.db",
 }
 
+# A committed ".env" holds live keys; ".env.example" and friends hold placeholders.
+ENV_TEMPLATE_SUFFIXES = (".example", ".sample", ".template", ".dist")
+
+# Credential files, skipped by name regardless of a leading dot.
+SECRET_FILES = {
+    "credentials.json", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519",
+    "secrets.yaml", "secrets.yml", "service-account.json",
+}
+
+SECRET_EXTENSIONS = (".pem", ".key", ".p12", ".pfx", ".keystore", ".jks")
+
 # Binary/image extensions to skip (LLM cannot read these)
 BINARY_EXTENSIONS = {
     ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".ico", ".webp", ".svg",
@@ -64,6 +78,15 @@ BINARY_EXTENSIONS = {
 
 # Max file size to parse (skip huge generated files)
 MAX_FILE_SIZE_BYTES = 100_000  # 100KB
+
+
+def _is_inside(path: str, real_root: str) -> bool:
+    """True if `path` resolves to somewhere inside `real_root`."""
+    try:
+        real_path = os.path.realpath(path)
+        return os.path.commonpath([real_path, real_root]) == real_root
+    except (OSError, ValueError):
+        return False
 
 
 def _get_tree_sitter_language(lang_name: str):
@@ -207,16 +230,32 @@ def ast_parser_node(state: Dict[str, Any]) -> Dict[str, Any]:
     # 1. Collect candidate files
     candidates = []
     skipped = 0
+    skipped_unsafe = 0
+    skipped_secrets = 0
+    real_root = os.path.realpath(cloned_path)
 
     for dirpath, dirnames, filenames in os.walk(cloned_path):
-        # Skip irrelevant directories (modifies dirnames in-place)
-        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+        # Skip irrelevant directories (modifies dirnames in-place).
+        # Symlinked directories are dropped as well: a cloned repo is untrusted
+        # input, and one can ship a link pointing at the server's filesystem.
+        dirnames[:] = [
+            d for d in dirnames
+            if d not in SKIP_DIRS and not os.path.islink(os.path.join(dirpath, d))
+        ]
 
         for filename in filenames:
             if filename in SKIP_FILES:
                 continue
 
             file_path = os.path.join(dirpath, filename)
+
+            # Never read through a symlink, and never read a path that resolves
+            # outside the clone — otherwise a repo containing `link -> /app/.env`
+            # would get the server's secrets indexed and answerable over chat.
+            if os.path.islink(file_path) or not _is_inside(file_path, real_root):
+                skipped_unsafe += 1
+                continue
+
             _, ext = os.path.splitext(filename)
 
             # Skip binary/image files that LLM cannot read
@@ -235,8 +274,18 @@ def ast_parser_node(state: Dict[str, Any]) -> Dict[str, Any]:
             # 2. Filter noise files
             name_lower = filename.lower()
             
-            # Skip hidden files/dotfiles (except for known configuration or source files if any, but standard is skip)
-            if filename.startswith(".") and not filename.startswith(".env"):
+            # Skip hidden files/dotfiles. The previous carve-out for ".env"
+            # indexed real secret files: a repo that committed one by accident
+            # had its keys embedded into the vector store and quotable in chat
+            # answers. Only the committed templates, which hold placeholders,
+            # are worth keeping for configuration context.
+            if filename.startswith("."):
+                if not (name_lower.startswith(".env") and name_lower.endswith(ENV_TEMPLATE_SUFFIXES)):
+                    continue
+
+            # Never index credential material, whatever it is named.
+            if name_lower in SECRET_FILES or any(name_lower.endswith(ext) for ext in SECRET_EXTENSIONS):
+                skipped_secrets += 1
                 continue
                 
             # Skip licenses/notices
@@ -295,6 +344,18 @@ def ast_parser_node(state: Dict[str, Any]) -> Dict[str, Any]:
         result = parse_single_file(sf["path"], cloned_path)
         if result:
             parsed_files.append(result)
+
+    if skipped_secrets:
+        logger.info(
+            f"AST parser: skipped {skipped_secrets} credential file(s) so their "
+            f"contents are never embedded or quoted back in chat."
+        )
+    if skipped_unsafe:
+        logger.warning(
+            f"AST parser: skipped {skipped_unsafe} symlink(s) or path(s) resolving "
+            f"outside {cloned_path} — the repository may be attempting to read "
+            f"files from the host."
+        )
 
     return {
         "parsed_files": parsed_files,
