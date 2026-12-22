@@ -19,6 +19,7 @@ Output: AnalysisState with embeddings_stored (True/False)
 
 import logging
 import uuid
+from itertools import zip_longest
 from typing import Dict, Any, List
 
 from app.agents.state import AnalysisState, ParsedFile
@@ -71,26 +72,26 @@ def embedder_node(state: Dict[str, Any]) -> Dict[str, Any]:
     metadatas: List[Dict[str, Any]] = []
     ids: List[str] = []
 
-    for pf in parsed_files:
+    # One chunk from every file before any file gets a second, so the cap cuts
+    # the depth of large files rather than dropping whole files and folders.
+    per_file = [
+        [(pf, i, chunk) for i, chunk in enumerate(pf.get("chunks", [])) if chunk.strip()]
+        for pf in parsed_files
+    ]
+    selected = [entry for turn in zip_longest(*per_file) for entry in turn if entry]
+
+    for pf, i, chunk in selected[:MAX_CHUNKS]:
         file_path = pf.get("path", "unknown")
-        language = pf.get("language", "unknown")
-        for i, chunk in enumerate(pf.get("chunks", [])):
-            if len(documents) >= MAX_CHUNKS:
-                break
-            if not chunk.strip():
-                continue
-            documents.append(chunk)
-            # NOTE: every chunk gets an `embed_failed: false` flag by default
-            # (commit 6). This is the only metadata change for healthy chunks.
-            metadatas.append({
-                "path": file_path,
-                "language": language,
-                "chunk_index": str(i),
-                "embed_failed": False,
-            })
-            ids.append(f"{file_path}::{i}::{uuid.uuid4().hex[:8]}")
-        if len(documents) >= MAX_CHUNKS:
-            break
+        documents.append(chunk)
+        # NOTE: every chunk gets an `embed_failed: false` flag by default
+        # (commit 6). This is the only metadata change for healthy chunks.
+        metadatas.append({
+            "path": file_path,
+            "language": pf.get("language", "unknown"),
+            "chunk_index": str(i),
+            "embed_failed": False,
+        })
+        ids.append(f"{file_path}::{i}::{uuid.uuid4().hex[:8]}")
 
     total_chunks = len(documents)
     logger.info(f"Embedder: {total_chunks} chunks collected from {len(parsed_files)} files.")

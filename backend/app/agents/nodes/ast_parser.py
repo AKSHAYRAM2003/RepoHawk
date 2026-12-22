@@ -9,6 +9,7 @@ Output: AnalysisState with parsed_files, total_files, successfully_parsed
 
 import logging
 import os
+from itertools import groupby
 from typing import Dict, Any, List, Optional, Tuple
 
 from tree_sitter import Language, Parser
@@ -113,8 +114,12 @@ def _extract_chunks_from_tree(tree, source_bytes: bytes, lang_name: str) -> List
     """
     Walk the AST and extract meaningful code chunks.
     Each chunk = one top-level definition (class, function, import block).
+
+    All imports are merged into one chunk placed second: search keeps at least
+    the first chunk of every file, and a lone import line says nothing about it.
     """
     chunks = []
+    imports = []
     root = tree.root_node
 
     # Node types to extract per language
@@ -132,15 +137,24 @@ def _extract_chunks_from_tree(tree, source_bytes: bytes, lang_name: str) -> List
 
     target_types = set(extract_types.get(lang_name, []))
 
+    import_types = {"import_statement", "import_from_statement",
+                    "import_declaration", "package_clause"}
+
     for child in root.children:
         if child.type in target_types:
             chunk_text = source_bytes[child.start_byte:child.end_byte].decode("utf-8", errors="replace")
+            if child.type in import_types:
+                imports.append(chunk_text)
+                continue
             # Keep chunks under 2000 chars to stay embedding-friendly
             if len(chunk_text) <= 2000:
                 chunks.append(chunk_text)
             else:
                 # Split large chunks (e.g. a massive class) into header + first part
                 chunks.append(chunk_text[:2000] + "\n# ... (truncated)")
+
+    if imports:
+        chunks.insert(1, "\n".join(imports)[:2000])
 
     return chunks
 
@@ -206,6 +220,25 @@ def parse_single_file(file_path: str, repo_root: str) -> Optional[ParsedFile]:
         content=content,
         chunks=chunks,
     )
+
+
+def _interleave(items: List[Tuple[List[str], Any]]) -> List[Any]:
+    """
+    Order (path_parts, item) pairs round-robin across the folders at each level.
+
+    Later steps only read the first N files, so without this one large folder
+    fills every slot: on a frontend/ + backend/ repo the backend was never seen.
+    """
+    groups: Dict[str, List[Tuple[List[str], Any]]] = {}
+    for parts, item in sorted(items, key=lambda pair: pair[0]):
+        groups.setdefault(parts[0], []).append((parts[1:], item))
+
+    queues = [
+        [group[0][1]] if not group[0][0] else _interleave(group)
+        for group in groups.values()
+    ]
+    longest = max(map(len, queues), default=0)
+    return [q[i] for i in range(longest) for q in queues if i < len(q)]
 
 
 def ast_parser_node(state: Dict[str, Any]) -> Dict[str, Any]:
@@ -333,8 +366,15 @@ def ast_parser_node(state: Dict[str, Any]) -> Dict[str, Any]:
             "score": score
         })
 
-    # Sort candidates by priority score (ascending)
+    # Sort by priority score, then share each tier fairly between folders
     scored_files.sort(key=lambda x: x["score"])
+    scored_files = [
+        sf
+        for _, tier in groupby(scored_files, key=lambda x: x["score"])
+        for sf in _interleave(
+            [(os.path.relpath(f["path"], cloned_path).split(os.sep), f) for f in tier]
+        )
+    ]
 
     # 4. Parse sorted files
     parsed_files: List[ParsedFile] = []
