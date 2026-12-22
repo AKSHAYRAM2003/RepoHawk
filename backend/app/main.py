@@ -44,6 +44,16 @@ def _validate_config():
         raise RuntimeError(
             "OPENROUTER_API_KEY is not set. Set it in your .env file."
         )
+    # Every read and write goes straight to the Chroma client; the backend-aware
+    # get_collection() adapter in core/vector_store.py has no callers. Setting
+    # this to "pgvector" therefore changes nothing, and silently storing vectors
+    # somewhere other than the operator intended is worse than refusing to boot.
+    if settings.VECTOR_STORE_BACKEND.lower() != "chroma":
+        raise RuntimeError(
+            f"VECTOR_STORE_BACKEND is set to '{settings.VECTOR_STORE_BACKEND}', but only "
+            "'chroma' is implemented — the pgvector path is not wired to the read/write "
+            "call sites. Set it to 'chroma'."
+        )
 
 # ── CORS origins ─────────────────────────────────────────────────────────────
 # FastAPI's CORSMiddleware does not support wildcard sub-domains (e.g. *.vercel.app).

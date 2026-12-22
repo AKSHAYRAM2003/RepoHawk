@@ -7,7 +7,7 @@ services:
     container_name: repohawk_prod_postgres
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-repohawk_user}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-repohawk_password}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set for production}
       POSTGRES_DB: ${POSTGRES_DB:-repohawk_db}
     volumes:
       - prod_postgres_data:/var/lib/postgresql/data
@@ -42,11 +42,11 @@ services:
     env_file:
       - ./backend/.env
     environment:
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-repohawk_user}:${POSTGRES_PASSWORD:-repohawk_password}@postgres:5432/${POSTGRES_DB:-repohawk_db}
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-repohawk_user}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set for production}@postgres:5432/${POSTGRES_DB:-repohawk_db}
       - REDIS_URL=redis://redis:6379/0
       - CELERY_BROKER_URL=redis://redis:6379/0
       - CELERY_RESULT_BACKEND=redis://redis:6379/0
-      - VECTOR_STORE_BACKEND=pgvector
+      - VECTOR_STORE_BACKEND=chroma
       - ENVIRONMENT=production
     volumes:
       - prod_chroma_db:/app/chroma_db
@@ -67,11 +67,11 @@ services:
     env_file:
       - ./backend/.env
     environment:
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-repohawk_user}:${POSTGRES_PASSWORD:-repohawk_password}@postgres:5432/${POSTGRES_DB:-repohawk_db}
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-repohawk_user}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set for production}@postgres:5432/${POSTGRES_DB:-repohawk_db}
       - REDIS_URL=redis://redis:6379/0
       - CELERY_BROKER_URL=redis://redis:6379/0
       - CELERY_RESULT_BACKEND=redis://redis:6379/0
-      - VECTOR_STORE_BACKEND=pgvector
+      - VECTOR_STORE_BACKEND=chroma
       - ENVIRONMENT=production
     volumes:
       - prod_chroma_db:/app/chroma_db

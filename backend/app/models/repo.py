@@ -16,6 +16,7 @@ class Repo(Base):
     star_count = Column(Integer)
     analysis_status = Column(String, default="queued")
     last_analyzed_at = Column(DateTime)
+    analysis_started_at = Column(DateTime)
     file_count = Column(Integer)
     created_at = Column(DateTime, default=datetime.utcnow)
     logs = Column(JSON, default=list)

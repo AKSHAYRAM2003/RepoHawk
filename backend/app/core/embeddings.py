@@ -202,6 +202,12 @@ class OpenRouterEmbeddings:
             uncached_indices = list(range(len(texts)))
             uncached_texts = texts
 
+        # A vector store holds one embedding space. The remote model returns
+        # 2048-dim vectors and the local fallback 384-dim, so if only some
+        # batches fall back the caller gets a mix that no collection can accept.
+        used_remote = False
+        used_local = False
+
         if uncached_texts:
             # Batch in chunks of 50 to avoid request payload limits
             BATCH_SIZE = 50
@@ -210,6 +216,7 @@ class OpenRouterEmbeddings:
                 batch_indices = uncached_indices[start: start + BATCH_SIZE]
                 try:
                     vectors = self._call_api(batch)
+                    used_remote = True
                     for idx, vec in zip(batch_indices, vectors):
                         results[idx] = vec
                         if self._use_cache:
@@ -219,8 +226,21 @@ class OpenRouterEmbeddings:
                     if self._local_fallback is None:
                         self._local_fallback = LocalEmbeddings()
                     local_vectors = self._local_fallback.embed_documents(batch)
+                    used_local = True
                     for idx, vec in zip(batch_indices, local_vectors):
                         results[idx] = vec
+
+        if used_remote and used_local:
+            # Some batches came back from each model. Rather than hand back
+            # vectors of two different widths, redo the whole set with the model
+            # that is known to be reachable, so the result shares one space.
+            logger.warning(
+                "Embedding run mixed remote and local models; re-embedding all "
+                f"{len(texts)} texts locally so every vector shares one space."
+            )
+            if self._local_fallback is None:
+                self._local_fallback = LocalEmbeddings()
+            return self._local_fallback.embed_documents(texts)
 
         return [r for r in results if r is not None]
 
