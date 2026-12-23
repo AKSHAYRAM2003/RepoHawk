@@ -5,12 +5,17 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
 from typing import Optional, List, Dict
 from app.core.database import get_db
 from app.core.dependencies import get_current_user, verify_repo_owner
 from app.models.user import User
 from app.agents.graph import qa_graph
-from app.agents.nodes.qa_agent import astream_qa_answer
+from app.agents.nodes.git_cloner import get_clone_path
+from app.chat.agent import astream_chat
+from app.models.agent_event import rows_for_run
+from app.models.diagram import Diagram
+from app.providers.repo_index import RepoIndex
 from app.services import chat_service
 from app.core.rate_limit import chat_message_limiter
 from app.models.qa_metrics import QAQuery
@@ -133,6 +138,15 @@ async def chat_stream(
         from app.agents.nodes.qa_agent import generate_chat_title
         title_task = asyncio.create_task(generate_chat_title(payload.query))
 
+    diagram = (await db.execute(
+        select(Diagram.reactflow_json)
+        .where(Diagram.repo_id == uuidlib.UUID(payload.repo_id))
+        .order_by(Diagram.created_at.desc())
+        .limit(1)
+    )).scalar_one_or_none()
+    nodes = (diagram or {}).get("nodes", [])
+    index = RepoIndex(payload.repo_id, root=get_clone_path(payload.repo_id))
+
     async def event_generator():
         collected_answer = ""
         collected_highlight = ""
@@ -141,10 +155,8 @@ async def chat_stream(
         metrics_payload: Dict = {}
 
         try:
-            async for event in astream_qa_answer(
-                question=payload.query,
-                repo_id=payload.repo_id,
-                session_id=session_id,
+            async for event in astream_chat(
+                payload.query, index, session_id, nodes,
                 chat_history=history_messages,
                 valid_node_ids=payload.valid_node_ids or [],
             ):
@@ -158,6 +170,15 @@ async def chat_stream(
                     metrics_payload = event
                 elif event.get("type") == "token":
                     collected_answer += event.get("delta", "")
+                elif event.get("type") == "log":
+                    # Kept on the server: it holds the prompt and file contents.
+                    try:
+                        db.add_all(rows_for_run(session_id, event["events"]))
+                        await db.commit()
+                    except Exception as e:
+                        await db.rollback()
+                        logger.warning(f"Failed to persist agent log: {e}")
+                    continue
                 yield {"event": "message", "data": json.dumps(event)}
         except Exception as e:
             err = {"type": "error", "message": str(e)}
@@ -233,8 +254,8 @@ async def _persist_metrics(
         latency_total_ms=int(metrics.get("latency_total_ms") or 0),
         latency_retrieval_ms=int(metrics.get("latency_retrieval_ms") or 0),
         latency_llm_ms=int(metrics.get("latency_llm_ms") or 0),
-        tokens_in=0,
-        tokens_out=0,
+        tokens_in=int(metrics.get("tokens_in") or 0),
+        tokens_out=int(metrics.get("tokens_out") or 0),
         error=metrics.get("error"),
     )
     db.add(row)
