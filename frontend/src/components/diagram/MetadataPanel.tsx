@@ -2,7 +2,7 @@
 
 import { motion, AnimatePresence } from "framer-motion";
 import { X, Layers, Tag, Box, Cpu, ExternalLink, Database } from "lucide-react";
-import type { ArchNodeData } from "@/hooks/useDiagram";
+import type { ArchNodeData, DiagramEdge, DiagramNode } from "@/hooks/useDiagram";
 
 const TYPE_META: Record<
   string,
@@ -26,6 +26,27 @@ const LAYER_LABELS: Record<string, string> = {
   "external":       "External Systems",
 };
 
+const MAX_LISTED_FILES = 25;
+
+/** Links to the file at the analysed commit; plain text for diagrams saved without one. */
+function FileLink({ path, sourceUrl }: { path: string; sourceUrl?: string }) {
+  const style: React.CSSProperties = {
+    display: "block",
+    fontSize: 10,
+    fontFamily: "monospace",
+    lineHeight: 1.7,
+    wordBreak: "break-all",
+    color: sourceUrl ? "#818cf8" : "#64748b",
+  };
+  if (!sourceUrl) return <span style={style}>{path}</span>;
+  const href = sourceUrl + path.split("/").map(encodeURIComponent).join("/");
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" style={style}>
+      {path}
+    </a>
+  );
+}
+
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
@@ -48,11 +69,18 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 export default function MetadataPanel({
   node,
+  nodes,
+  edges,
   onClose,
 }: {
   node: { id: string; data: ArchNodeData } | null;
+  nodes: DiagramNode[];
+  edges: DiagramEdge[];
   onClose: () => void;
 }) {
+  const files = node?.data.files ?? [];
+  const connections = edges.filter((e) => e.source === node?.id || e.target === node?.id);
+  const labelOf = (id: string) => nodes.find((n) => n.id === id)?.data.label ?? id;
   return (
     <AnimatePresence>
       {node && (
@@ -202,6 +230,31 @@ export default function MetadataPanel({
               >
                 {node.data.tech}
               </div>
+            </Field>
+          )}
+
+          {files.length > 0 && (
+            <Field label={`Evidence · ${files.length} ${files.length === 1 ? "file" : "files"}`}>
+              {files.slice(0, MAX_LISTED_FILES).map((path) => (
+                <FileLink key={path} path={path} sourceUrl={node.data.source_url} />
+              ))}
+              {files.length > MAX_LISTED_FILES && (
+                <p style={{ fontSize: 10, color: "#475569" }}>+{files.length - MAX_LISTED_FILES} more</p>
+              )}
+            </Field>
+          )}
+
+          {connections.some((e) => e.evidence?.length) && (
+            <Field label="Connections">
+              {connections.map((e) => (
+                <div key={e.id} style={{ marginBottom: 8 }}>
+                  <p style={{ fontSize: 11, color: "#94a3b8" }}>
+                    {labelOf(e.source)} {e.label} {labelOf(e.target)}
+                    {e.unverified && <span style={{ color: "#f59e0b" }}> · unverified</span>}
+                  </p>
+                  {e.evidence?.[0] && <FileLink path={e.evidence[0]} sourceUrl={node.data.source_url} />}
+                </div>
+              ))}
             </Field>
           )}
 

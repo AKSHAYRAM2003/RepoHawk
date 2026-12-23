@@ -16,8 +16,16 @@ from dotenv import load_dotenv
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
 
 import chromadb
+import pytest
 from chromadb.config import Settings
 from app.core.embeddings import get_embeddings
+
+# Live end-to-end test: seeds a real ChromaDB collection and calls the real LLM.
+# Opt in with REPOHAWK_RUN_INTEGRATION=1, or run the file directly.
+pytestmark = pytest.mark.skipif(
+    os.getenv("REPOHAWK_RUN_INTEGRATION") != "1",
+    reason="Live QA end-to-end test; set REPOHAWK_RUN_INTEGRATION=1 to run.",
+)
 from app.agents.nodes.qa_agent import qa_agent_node
 
 TEST_REPO_ID = "test-qa-phase2"

@@ -1,3 +1,4 @@
+import asyncio
 import json
 import uuid as uuidlib
 import logging
@@ -6,12 +7,12 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Optional, List, Dict
 from app.core.database import get_db
-from app.core.dependencies import get_current_user
+from app.core.dependencies import get_current_user, verify_repo_owner
 from app.models.user import User
 from app.agents.graph import qa_graph
 from app.agents.nodes.qa_agent import astream_qa_answer
 from app.services import chat_service
-from app.services.rate_limit import chat_limiter
+from app.core.rate_limit import chat_message_limiter
 from app.models.qa_metrics import QAQuery
 from app.models.chat import ChatSession
 from sse_starlette.sse import EventSourceResponse
@@ -63,9 +64,13 @@ def _history_to_messages(history: Optional[List[Dict]]):
 @router.post("/", response_model=ChatResponse)
 async def chat_with_codebase(
     payload: ChatMessageRequest,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    await verify_repo_owner(db, payload.repo_id, current_user.id)
+    request.state.user_id = str(current_user.id)
+    await chat_message_limiter(request)
     initial_state = {
         "question": payload.query,
         "repo_id": payload.repo_id,
@@ -74,7 +79,13 @@ async def chat_with_codebase(
         "valid_node_ids": [],
     }
     try:
-        final_state = qa_graph.invoke(initial_state)
+        # `qa_graph.invoke` is the synchronous LangGraph entry point: it runs its
+        # nodes on the calling thread. Called straight from this async handler it
+        # ran them on the event loop, where the guardrail node's asyncio.run()
+        # raised "cannot be called from a running event loop" and every request
+        # to this endpoint returned 500. A worker thread gives the sync graph the
+        # plain thread it expects and keeps the loop free to serve other requests.
+        final_state = await asyncio.to_thread(qa_graph.invoke, initial_state)
         if "error" in final_state and final_state["error"]:
             raise HTTPException(status_code=500, detail=final_state["error"])
         return ChatResponse(
@@ -97,6 +108,12 @@ async def chat_stream(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    await verify_repo_owner(db, payload.repo_id, current_user.id)
+    # Every question costs an embedding call plus an LLM completion, so this is
+    # the endpoint an abuser would hammer. The limiter was configured but never
+    # applied to any route.
+    request.state.user_id = str(current_user.id)
+    await chat_message_limiter(request)
     session = await chat_service.get_or_create_session(
         db, payload.session_id, payload.repo_id, current_user.id
     )

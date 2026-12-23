@@ -18,7 +18,10 @@ def test_qa_agent_node_success():
     state = {
         "question": "How do I authenticate?",
         "repo_id": "test-repo",
-        "chat_history": []
+        "chat_history": [],
+        # The node only accepts a highlight id that exists in the diagram, so the
+        # id the model returns has to be offered here to survive validation.
+        "valid_node_ids": ["auth-node"],
     }
 
     # Mock Vectors and Chroma
@@ -26,9 +29,14 @@ def test_qa_agent_node_success():
     mock_embeddings.embed_query.return_value = [0.1]*1536
     
     mock_collection = MagicMock()
+    # count() feeds n_results=min(TOP_K, collection.count()), so it must be a
+    # real int; distances feed the relevance threshold, which is a cosine
+    # distance, so 0.1 keeps the chunk comfortably inside it.
+    mock_collection.count.return_value = 1
     mock_collection.query.return_value = {
         "documents": [["class Auth: def login(self): pass"]],
-        "metadatas": [[{"path": "auth.py"}]]
+        "metadatas": [[{"path": "auth.py"}]],
+        "distances": [[0.1]],
     }
     
     mock_chroma_client = MagicMock()
@@ -39,9 +47,12 @@ def test_qa_agent_node_success():
     mock_llm = MagicMock()
     mock_llm.invoke.return_value = mock_llm_response
 
+    # The node calls invoke_with_fallback(llm, messages), not llm.invoke, so the
+    # fallback wrapper is what has to be stubbed.
     with patch("app.agents.nodes.qa_agent.get_embeddings", return_value=mock_embeddings), \
          patch("app.agents.nodes.qa_agent.get_chroma_client", return_value=mock_chroma_client), \
-         patch("app.agents.nodes.qa_agent.get_chat_llm", return_value=mock_llm):
+         patch("app.agents.nodes.qa_agent.get_chat_llm", return_value=mock_llm), \
+         patch("app.agents.nodes.qa_agent.invoke_with_fallback", return_value=mock_llm_response):
              
         result = qa_agent_node(state)
         
@@ -50,6 +61,45 @@ def test_qa_agent_node_success():
         assert "auth.py" in result["source_files"]
         assert len(result["retrieved_chunks"]) == 1
         print("✅ QA Agent node successfully processed question with RAG")
+
+def test_qa_agent_node_rejects_unknown_highlight_node():
+    """A highlight id the diagram does not contain must be dropped, not echoed."""
+    state = {
+        "question": "How do I authenticate?",
+        "repo_id": "test-repo",
+        "chat_history": [],
+        "valid_node_ids": ["some-other-node"],
+    }
+
+    mock_embeddings = MagicMock()
+    mock_embeddings.embed_query.return_value = [0.1] * 1536
+
+    mock_collection = MagicMock()
+    mock_collection.count.return_value = 1
+    mock_collection.query.return_value = {
+        "documents": [["class Auth: def login(self): pass"]],
+        "metadatas": [[{"path": "auth.py"}]],
+        "distances": [[0.1]],
+    }
+
+    mock_chroma_client = MagicMock()
+    mock_chroma_client.get_collection.return_value = mock_collection
+
+    mock_llm_response = AIMessage(
+        content='You use the Auth class.\n---METADATA---\n{"highlight_node_id": "auth-node"}'
+    )
+    mock_llm = MagicMock()
+
+    with patch("app.agents.nodes.qa_agent.get_embeddings", return_value=mock_embeddings), \
+         patch("app.agents.nodes.qa_agent.get_chroma_client", return_value=mock_chroma_client), \
+         patch("app.agents.nodes.qa_agent.get_chat_llm", return_value=mock_llm), \
+         patch("app.agents.nodes.qa_agent.invoke_with_fallback", return_value=mock_llm_response):
+
+        result = qa_agent_node(state)
+
+        assert result["highlight_node_id"] == ""
+        print("✅ QA Agent node rejects a hallucinated highlight node id")
+
 
 def test_qa_agent_node_error_handling():
     """Verify qa_agent_node handles missing repo_id"""

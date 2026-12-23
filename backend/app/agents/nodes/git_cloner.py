@@ -7,15 +7,32 @@ Input:  AnalysisState with repo_url, repo_id
 Output: AnalysisState with cloned_path, current_step, progress_log
 """
 
+import logging
 import os
 import re
 import shutil
 import tempfile
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 
 from git import Repo, GitCommandError
 
 from app.agents.state import AnalysisState
+
+logger = logging.getLogger("repohawk.git_cloner")
+
+
+def _redact(text: str, token: Optional[str]) -> str:
+    """
+    Remove an OAuth token from text headed for logs, the database or the client.
+    git puts the URL it was given into its error messages, so a failed clone of
+    a private repo would otherwise publish the user's token.
+    """
+    if not text:
+        return text
+    if token:
+        text = text.replace(token, "***")
+    # Catch any other credential-bearing URL form as well.
+    return re.sub(r"(https://)[^/@\s]+@", r"\1***@", text)
 
 
 # Base temp directory for all cloned repos
@@ -92,8 +109,20 @@ def git_cloner_node(state: Dict[str, Any]) -> Dict[str, Any]:
         # - --no-tags: Avoids downloading thousands of release tags and historical refs (massive speedup)
         # - --shallow-submodules: Prevents recursive full-history submodules
         # - GIT_TERMINAL_PROMPT=0: Prevents hanging on prompts
+        # The token is injected only into the URL handed to git. `repo_url` stays
+        # clean because it is written into progress_log, persisted on the repo
+        # row, and streamed to the browser.
+        github_token = (state.get("github_token") or "").strip()
+        clone_url = repo_url
+        if github_token and repo_url.startswith("https://github.com/"):
+            clone_url = repo_url.replace(
+                "https://github.com/",
+                f"https://x-access-token:{github_token}@github.com/",
+                1,
+            )
+
         Repo.clone_from(
-            repo_url,
+            clone_url,
             clone_path,
             depth=1,
             single_branch=True,
@@ -107,21 +136,34 @@ def git_cloner_node(state: Dict[str, Any]) -> Dict[str, Any]:
             },
         )
 
+        # git stores the URL it was given as the remote; strip the credential
+        # back out so the token is not left sitting in the clone's config.
+        if clone_url != repo_url:
+            try:
+                Repo(clone_path).remote().set_url(repo_url)
+            except Exception as scrub_err:
+                logger.warning(f"Could not scrub credential from clone remote: {scrub_err}")
+
+        # The commit is what makes the diagram's file links stay correct.
+        web_url = repo_url.rstrip("/").removesuffix(".git")
+        source_url = f"{web_url}/blob/{Repo(clone_path).head.commit.hexsha}/"
+
         return {
             "cloned_path": clone_path,
+            "source_url": source_url,
             "current_step": "cloning_complete",
             "progress_log": [f"✅ Cloned {repo_url} to {clone_path}"],
         }
 
     except GitCommandError as e:
         return {
-            "error": f"Git clone failed: {str(e)}",
+            "error": f"Git clone failed: {_redact(str(e), state.get('github_token'))}",
             "current_step": "error",
-            "progress_log": [f"❌ Clone failed for {repo_url}: {str(e)}"],
+            "progress_log": [f"❌ Clone failed for {repo_url}: {_redact(str(e), state.get('github_token'))}"],
         }
     except Exception as e:
         return {
-            "error": f"Unexpected error during cloning: {str(e)}",
+            "error": f"Unexpected error during cloning: {_redact(str(e), state.get('github_token'))}",
             "current_step": "error",
             "progress_log": [f"❌ Unexpected error: {str(e)}"],
         }

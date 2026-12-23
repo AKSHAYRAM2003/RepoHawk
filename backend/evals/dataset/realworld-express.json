@@ -1,0 +1,203 @@
+{
+ "name": "realworld-express",
+ "url": "https://github.com/gothinkster/node-express-realworld-example-app.git",
+ "commit": "30b68e1e881462b2f4164ea09ab4c4f5699c7b0b",
+ "holdout": false,
+ "components": [
+  {
+   "id": "api",
+   "aliases": [
+    "express",
+    "api server",
+    "rest api"
+   ],
+   "paths": [
+    "src/main.ts",
+    "src/app/routes/routes.ts"
+   ]
+  },
+  {
+   "id": "article",
+   "aliases": [
+    "article",
+    "articles"
+   ],
+   "paths": [
+    "src/app/routes/article/"
+   ]
+  },
+  {
+   "id": "auth",
+   "aliases": [
+    "auth",
+    "authentication",
+    "user service"
+   ],
+   "paths": [
+    "src/app/routes/auth/"
+   ]
+  },
+  {
+   "id": "profile",
+   "aliases": [
+    "profile",
+    "profiles"
+   ],
+   "paths": [
+    "src/app/routes/profile/"
+   ]
+  },
+  {
+   "id": "tag",
+   "aliases": [
+    "tag",
+    "tags"
+   ],
+   "paths": [
+    "src/app/routes/tag/"
+   ]
+  },
+  {
+   "id": "orm",
+   "aliases": [
+    "prisma"
+   ],
+   "paths": [
+    "src/prisma/"
+   ]
+  },
+  {
+   "id": "db",
+   "aliases": [
+    "postgresql",
+    "postgres"
+   ],
+   "paths": [
+    "src/prisma/schema.prisma"
+   ]
+  }
+ ],
+ "edges": [
+  [
+   "api",
+   "article"
+  ],
+  [
+   "api",
+   "auth"
+  ],
+  [
+   "api",
+   "profile"
+  ],
+  [
+   "api",
+   "tag"
+  ],
+  [
+   "article",
+   "orm"
+  ],
+  [
+   "auth",
+   "orm"
+  ],
+  [
+   "profile",
+   "orm"
+  ],
+  [
+   "tag",
+   "orm"
+  ],
+  [
+   "orm",
+   "db"
+  ]
+ ],
+ "forbidden": [
+  "mongodb",
+  "stripe",
+  "kafka",
+  "dynamodb",
+  "lambda",
+  "s3",
+  "pusher",
+  "prometheus",
+  "grafana",
+  "replicate",
+  "elasticsearch",
+  "redis",
+  "celery",
+  "clerk",
+  "sentry"
+ ],
+ "questions": [
+  {
+   "q": "Where does the server start?",
+   "files": [
+    "src/main.ts"
+   ]
+  },
+  {
+   "q": "How are routes combined?",
+   "files": [
+    "src/app/routes/routes.ts"
+   ]
+  },
+  {
+   "q": "How are JWT tokens generated?",
+   "files": [
+    "src/app/routes/auth/token.utils.ts"
+   ]
+  },
+  {
+   "q": "How is a request authenticated?",
+   "files": [
+    "src/app/routes/auth/auth.ts"
+   ]
+  },
+  {
+   "q": "How is a new user registered?",
+   "files": [
+    "src/app/routes/auth/auth.service.ts"
+   ]
+  },
+  {
+   "q": "How are articles created and listed?",
+   "files": [
+    "src/app/routes/article/article.service.ts",
+    "src/app/routes/article/article.controller.ts"
+   ]
+  },
+  {
+   "q": "How does following another user work?",
+   "files": [
+    "src/app/routes/profile/profile.service.ts",
+    "src/app/routes/profile/profile.controller.ts"
+   ]
+  },
+  {
+   "q": "How are popular tags fetched?",
+   "files": [
+    "src/app/routes/tag/tag.service.ts"
+   ]
+  },
+  {
+   "q": "What is the database schema?",
+   "files": [
+    "src/prisma/schema.prisma"
+   ]
+  },
+  {
+   "q": "How are HTTP errors represented?",
+   "files": [
+    "src/app/models/http-exception.model.ts"
+   ]
+  },
+  {
+   "q": "Where is the Redis cache configured?",
+   "files": []
+  }
+ ]
+}

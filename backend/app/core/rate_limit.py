@@ -21,10 +21,11 @@ class RateLimiter:
     Falls back gracefully if Redis is temporarily unreachable in dev mode.
     """
 
-    def __init__(self, limit: int, window_seconds: int, scope: str = "global"):
+    def __init__(self, limit: int, window_seconds: int, scope: str = "global", message: str = ""):
         self.limit = limit
         self.window_seconds = window_seconds
         self.scope = scope
+        self.message = message
 
     async def __call__(self, request: Request):
         # Extract user identifier (from JWT session user, cookie, or client IP)
@@ -68,7 +69,7 @@ class RateLimiter:
                 window_desc = f"{self.window_seconds // 3600} hours" if self.window_seconds >= 3600 else f"{self.window_seconds}s"
                 raise HTTPException(
                     status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                    detail=f"Analysis credit limit reached. Maximum {self.limit} repositories per {window_desc}.",
+                    detail=self.message or f"Analysis credit limit reached. Maximum {self.limit} repositories per {window_desc}.",
                     headers={"Retry-After": str(retry_after)},
                 )
 
@@ -97,6 +98,16 @@ chat_message_limiter = RateLimiter(
     limit=settings.RATE_LIMIT_CHAT_PER_MINUTE,
     window_seconds=60,
     scope="chat_completion",
+    message="Too many messages. Please wait a minute and try again.",
+)
+
+# Without a limit an attacker can try passwords as fast as the network allows;
+# bcrypt alone is not a rate limit. The login route buckets this by email.
+login_limiter = RateLimiter(
+    limit=settings.RATE_LIMIT_LOGIN_PER_WINDOW,
+    window_seconds=settings.RATE_LIMIT_LOGIN_WINDOW_SECONDS,
+    scope="login",
+    message="Too many sign-in attempts. Please wait a few minutes and try again.",
 )
 
 

@@ -52,10 +52,14 @@ def test_embedder_node_success():
         # Assertions
         assert result.get("embeddings_stored") is True
         assert result.get("current_step") == "embedding_complete"
-        assert "Successfully embedded 3 code chunks" in result["progress_log"][0]
+        assert "3 code chunks" in result["progress_log"][0]
         
-        # Verify chroma collection was created with safe name
-        mock_chroma_client.create_collection.assert_called_with(name="repo_test_repo_123")
+        # Safe collection name, and cosine space — the retrieval relevance
+        # threshold is expressed as a cosine distance, so this must not drift.
+        mock_chroma_client.create_collection.assert_called_with(
+            name="repo_test_repo_123",
+            metadata={"hnsw:space": "cosine"},
+        )
         
         # Verify collection.add was called
         assert mock_collection.add.called
@@ -67,44 +71,59 @@ def test_embedder_node_success():
         assert len(kwargs["metadatas"]) == 3
         assert len(kwargs["embeddings"]) == 3
         
-        # Check specific ID format
-        assert "src/main.py_chunk_0" in kwargs["ids"]
-        assert "utils.py_chunk_0" in kwargs["ids"]
+        # IDs are "<path>::<chunk index>::<content hash>" — the path and index
+        # must be present so a citation can be traced back to its source chunk.
+        ids = kwargs["ids"]
+        assert any(i.startswith("src/main.py::0::") for i in ids), ids
+        assert any(i.startswith("src/main.py::1::") for i in ids), ids
+        assert any(i.startswith("utils.py::0::") for i in ids), ids
+        assert len(set(ids)) == len(ids), "chunk ids must be unique"
         
         print("✅ Embedder node successfully processed and stored chunks")
 
+# The embedder is deliberately fail-soft: when it cannot index, it reports
+# embeddings_stored=False and lets the pipeline carry on producing a diagram,
+# rather than setting "error" and failing the whole analysis. These tests pin
+# that contract — an "error" key here would stop the run.
 def test_embedder_node_missing_repo_id():
-    """Verify error handling when repo_id is missing"""
+    """Missing repo_id skips indexing without failing the analysis."""
     state = {
         "parsed_files": [{"path": "test.py", "chunks": ["test"]}]
     }
-    
+
     result = embedder_node(state)
-    assert result.get("error") == "Missing repo_id in state"
-    assert "❌" in result["progress_log"][0]
+    assert result.get("embeddings_stored") is False
+    assert result.get("error") is None
+    assert result.get("current_step") == "embedding_complete"
+    assert "Missing repo_id" in result["progress_log"][0]
     print("✅ Embedder node handles missing repo_id")
 
 def test_embedder_node_empty_files():
-    """Verify error handling when no parsed files are present"""
+    """No parsed files skips indexing without failing the analysis."""
     state = {
         "repo_id": "test-repo",
         "parsed_files": []
     }
-    
+
     result = embedder_node(state)
-    assert "No parsed files found" in result.get("error")
+    assert result.get("embeddings_stored") is False
+    assert result.get("error") is None
+    assert "No parsed files found" in result["progress_log"][0]
     print("✅ Embedder node handles empty parsed_files list")
 
 def test_embedder_node_exception():
-    """Verify error handling on unexpected exceptions"""
+    """An embedding-service outage must not fail the whole analysis."""
     state = {
         "repo_id": "test-repo",
         "parsed_files": [{"path": "test.py", "chunks": ["test"]}]
     }
-    
+
     with patch("app.agents.nodes.embedder.get_embeddings", side_effect=Exception("API Error")):
         result = embedder_node(state)
-        assert "Embedding failed: API Error" in result.get("error")
+        assert result.get("embeddings_stored") is False
+        assert result.get("error") is None
+        assert result.get("current_step") == "embedding_complete"
+        assert "Vector indexing skipped" in result["progress_log"][0]
         print("✅ Embedder node handles exceptions gracefully")
 
 if __name__ == "__main__":

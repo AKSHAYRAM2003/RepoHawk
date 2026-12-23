@@ -1,83 +1,54 @@
-"""
-Unit Tests for Step 7: Critique Agent Node
-Tests diagram validation logic using LLM mocks.
-"""
-
-import sys
-import os
-from unittest.mock import MagicMock, patch
-
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+"""Verification is code: nothing unprovable is shown, and confidence is coverage."""
 
 from app.agents.nodes.critique import critique_node
 
-def test_critique_node_pass():
-    """Verify critique_node handles a 'pass' response from the LLM"""
-    state = {
-        "reactflow_nodes": [{"id": "a"}],
-        "reactflow_edges": [],
-        "parsed_files": [{"path": "a.py", "language": "python"}],
-        "retry_count": 0
-    }
 
-    mock_llm_output = {
-        "critique_passed": True,
-        "critique_feedback": "Looks solid."
-    }
+def node(node_id, files):
+    return {"id": node_id, "data": {"label": node_id, "files": files}}
 
-    mock_chain = MagicMock()
-    mock_chain.invoke.return_value = mock_llm_output
 
-    with patch("app.agents.nodes.critique.get_critique_llm"), \
-         patch("app.agents.nodes.critique.ChatPromptTemplate.from_messages") as mock_prompt_factory, \
-         patch("app.agents.nodes.critique.JsonOutputParser"):
-        
-        mock_prompt = MagicMock()
-        mock_prompt.__or__.return_value = MagicMock(__or__=lambda s, other: mock_chain)
-        mock_prompt_factory.return_value = mock_prompt
-             
-        result = critique_node(state)
-        
-        assert result["critique_passed"] is True
-        assert result["retry_count"] == 1
-        assert "✅" in result["progress_log"][0]
-        print("✅ Critique node successfully handled pass response")
+def edge(source, target, evidence=("a.py",)):
+    return {"id": f"e-{source}-{target}", "source": source, "target": target, "evidence": list(evidence)}
 
-def test_critique_node_fail():
-    """Verify critique_node handles a 'fail' response from the LLM"""
-    state = {
-        "reactflow_nodes": [],
-        "reactflow_edges": [],
-        "parsed_files": [{"path": "core.py", "language": "python"}],
-        "retry_count": 1
-    }
 
-    mock_llm_output = {
-        "critique_passed": False,
-        "critique_feedback": "Major components missing."
-    }
+def verify(nodes, edges, paths=("a.py",)):
+    return critique_node({"reactflow_nodes": nodes, "reactflow_edges": edges,
+                          "parsed_files": [{"path": p, "language": "rs" if p.endswith(".rs") else "python"} for p in paths]})
 
-    mock_chain = MagicMock()
-    mock_chain.invoke.return_value = mock_llm_output
 
-    with patch("app.agents.nodes.critique.get_critique_llm"), \
-         patch("app.agents.nodes.critique.ChatPromptTemplate.from_messages") as mock_prompt_factory, \
-         patch("app.agents.nodes.critique.JsonOutputParser"):
-        
-        mock_prompt = MagicMock()
-        mock_prompt.__or__.return_value = MagicMock(__or__=lambda s, other: mock_chain)
-        mock_prompt_factory.return_value = mock_prompt
-             
-        result = critique_node(state)
-        
-        assert result["critique_passed"] is False
-        assert result["retry_count"] == 2
-        assert "⚠️" in result["progress_log"][0]
-        print("✅ Critique node successfully handled fail response")
+def test_sound_diagram_passes_unchanged():
+    nodes = [node("a", ["a.py"]), node("b", ["b.py"])]
 
-if __name__ == "__main__":
-    print("\n🧪 Running Step 7 Unit Tests: Critique Agent Node\n" + "=" * 55)
-    test_critique_node_pass()
-    test_critique_node_fail()
-    print("\n" + "=" * 55)
-    print("✅ All 2 tests passed! Step 7 complete.\n")
+    result = verify(nodes, [edge("a", "b")])
+
+    assert result["critique_passed"] is True
+    assert result["reactflow_nodes"] == nodes
+    assert result["reactflow_edges"] == [edge("a", "b")]
+
+
+def test_boxes_without_evidence_or_with_repeated_ids_are_removed():
+    result = verify([node("a", ["a.py"]), node("a", ["a.py"]), node("ghost", [])], [])
+
+    assert [n["id"] for n in result["reactflow_nodes"]] == ["a"]
+
+
+def test_arrows_that_cannot_be_proved_are_removed():
+    nodes = [node("a", ["a.py"]), node("b", ["b.py"])]
+
+    result = verify(nodes, [edge("a", "nowhere"), edge("a", "b", evidence=()), edge("b", "a")])
+
+    assert result["reactflow_edges"] == [edge("b", "a")]
+
+
+def test_nothing_left_is_an_error():
+    result = verify([node("ghost", [])], [])
+
+    assert result["error"]
+
+
+def test_confidence_is_the_share_of_code_that_could_be_analysed():
+    nodes = [node("a", ["a.py"])]
+
+    assert verify(nodes, [], paths=["a.py", "b.ts"])["confidence_level"] == "high"
+    assert verify(nodes, [], paths=["a.py", "b.py", "c.rs"])["confidence_level"] == "medium"
+    assert verify(nodes, [], paths=["a.rs", "b.rs", "c.py"])["confidence_level"] == "low"

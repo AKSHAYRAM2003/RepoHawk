@@ -51,36 +51,58 @@ async def register(payload: RegisterRequest, request: Request, response: Respons
         user = await auth_service.create_user(db, payload.email, payload.password, payload.name)
     except ValueError as e:
         raise HTTPException(status_code=409, detail=str(e))
-    access = create_access_token(str(user.id))
-    refresh = create_refresh_token(str(user.id))
-    await email_service.send_welcome_email(user.email, user.name or "")
-    _set_auth_cookies(response, access, refresh)
-    await session_service.create_session(
-        db, user.id, access,
+    session = await session_service.create_session(
+        db, user.id,
         user_agent=request.headers.get("user-agent"),
         ip_address=request.client.host if request.client else None,
     )
+    access = create_access_token(str(user.id), str(session.id))
+    refresh = create_refresh_token(str(user.id), str(session.id))
+    await email_service.send_welcome_email(user.email, user.name or "")
+    _set_auth_cookies(response, access, refresh)
     return TokenResponse(access_token=access, user=UserResponse.model_validate(user))
 
 
 @router.post("/login", response_model=TokenResponse)
 async def login(payload: LoginRequest, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
+    from app.core.rate_limit import login_limiter
+
+    # Per account, not per address: every sign-in arrives from the frontend server.
+    request.state.user_id = payload.email.lower()
+    await login_limiter(request)
     user = await auth_service.authenticate_user(db, payload.email, payload.password)
     if not user:
         raise HTTPException(status_code=401, detail="Invalid email or password")
-    access = create_access_token(str(user.id))
-    refresh = create_refresh_token(str(user.id))
-    _set_auth_cookies(response, access, refresh)
-    await session_service.create_session(
-        db, user.id, access,
+    session = await session_service.create_session(
+        db, user.id,
         user_agent=request.headers.get("user-agent"),
         ip_address=request.client.host if request.client else None,
     )
+    access = create_access_token(str(user.id), str(session.id))
+    refresh = create_refresh_token(str(user.id), str(session.id))
+    _set_auth_cookies(response, access, refresh)
     return TokenResponse(access_token=access, user=UserResponse.model_validate(user))
 
 
 @router.post("/logout")
-async def logout(response: Response, _: User = Depends(get_current_user)):
+async def logout(
+    request: Request,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    # Clearing the cookie only tells a cooperating browser to forget the token.
+    # End the session server-side too, so a copied token stops working.
+    token = request.cookies.get(COOKIE_ACCESS)
+    if not token:
+        auth = request.headers.get("Authorization")
+        if auth and auth.startswith("Bearer "):
+            token = auth.split(" ")[1]
+    if token:
+        try:
+            await session_service.revoke_session_by_id(db, decode_token(token).get("sid"))
+        except Exception as e:
+            logger.warning(f"Logout could not revoke session: {e}")
     _clear_auth_cookies(response)
     return MessageResponse(message="Logged out")
 
@@ -96,7 +118,11 @@ async def refresh(request: Request, response: Response, db: AsyncSession = Depen
     uid = payload.get("sub")
     if not uid:
         raise HTTPException(status_code=401, detail="Invalid token")
-    access = create_access_token(uid)
+    # Refreshing must not resurrect a session that was signed out or revoked.
+    sid = payload.get("sid")
+    if not await session_service.is_session_active(db, sid):
+        raise HTTPException(status_code=401, detail="Session is no longer active")
+    access = create_access_token(uid, sid)
     _set_auth_cookies(response, access, token)
     from sqlalchemy import select
     result = await db.execute(select(User).where(User.id == uuid.UUID(uid)))
@@ -206,6 +232,11 @@ async def github_oauth_callback(
 
     if not user_id:
         raise HTTPException(status_code=400, detail="Invalid state payload")
+
+    # `return_url` is signed, but keep it a same-site relative path so it can
+    # never be turned into an off-site redirect.
+    if not return_url.startswith("/") or return_url.startswith("//"):
+        return_url = "/settings"
 
     # Exchange code for access token
     async with httpx.AsyncClient() as client:

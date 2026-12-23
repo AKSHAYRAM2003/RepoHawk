@@ -245,15 +245,24 @@ async def stop_repo_analysis(
 @router.post("/{repo_id}/retry", response_model=RepoResponse)
 async def retry_repo_analysis(
     repo_id: uuid.UUID,
+    request: Request,
     background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    from app.core.rate_limit import repo_analysis_limiter
+
     stmt = select(Repo).where(Repo.id == repo_id, Repo.user_id == current_user.id)
     result = await db.execute(stmt)
     repo = result.scalar_one_or_none()
     if not repo:
         raise HTTPException(status_code=404, detail="Repo not found")
+
+    # A retry runs the same clone/parse/embed/LLM pipeline as a fresh analysis.
+    # The credit check on /analyze counts Repo rows, and a retry creates none,
+    # so without this an unlimited number of full analyses could be triggered.
+    request.state.user_id = str(current_user.id)
+    await repo_analysis_limiter(request)
         
     # Cancel any active running task for this repo first
     task_manager.cancel_task(str(repo_id))

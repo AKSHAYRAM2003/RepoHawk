@@ -1,11 +1,21 @@
 from typing import Optional
 import uuid
 import secrets
+import hashlib
 from datetime import datetime, timedelta, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from app.models.user import User, PasswordResetToken
-from app.core.security import hash_password, verify_password
+from app.core.security import hash_password, verify_password, CLERK_MANAGED_PASSWORD
+
+
+def _hash_reset_token(token: str) -> str:
+    """
+    Store only a digest of a reset token. The token is 32 random bytes, so a
+    plain SHA-256 is enough; the point is that a leaked database row (a backup,
+    a stray dump) no longer lets anyone reset the matching account.
+    """
+    return hashlib.sha256(token.encode()).hexdigest()
 
 
 async def create_user(db: AsyncSession, email: str, password: str, name: Optional[str] = None) -> User:
@@ -35,7 +45,7 @@ async def create_password_reset_token(db: AsyncSession, user_id: uuid.UUID) -> s
     token = secrets.token_urlsafe(32)
     reset = PasswordResetToken(
         user_id=user_id,
-        token=token,
+        token=_hash_reset_token(token),
         expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
     )
     db.add(reset)
@@ -46,7 +56,7 @@ async def create_password_reset_token(db: AsyncSession, user_id: uuid.UUID) -> s
 async def verify_reset_token(db: AsyncSession, token: str) -> Optional[User]:
     result = await db.execute(
         select(PasswordResetToken).where(
-            PasswordResetToken.token == token,
+            PasswordResetToken.token == _hash_reset_token(token),
             PasswordResetToken.used == False,
             PasswordResetToken.expires_at > datetime.now(timezone.utc),
         )
@@ -61,7 +71,7 @@ async def verify_reset_token(db: AsyncSession, token: str) -> Optional[User]:
 async def reset_password(db: AsyncSession, token: str, new_password: str) -> bool:
     result = await db.execute(
         select(PasswordResetToken).where(
-            PasswordResetToken.token == token,
+            PasswordResetToken.token == _hash_reset_token(token),
             PasswordResetToken.used == False,
             PasswordResetToken.expires_at > datetime.now(timezone.utc),
         )
@@ -76,6 +86,10 @@ async def reset_password(db: AsyncSession, token: str, new_password: str) -> boo
     user.password_hash = hash_password(new_password)
     reset.used = True
     await db.commit()
+    # A reset is how someone recovers a compromised account, so every session
+    # opened with the old password must end here.
+    from app.services.session_service import revoke_all_sessions
+    await revoke_all_sessions(db, user.id)
     return True
 
 
@@ -98,7 +112,12 @@ async def change_password(db: AsyncSession, user_id: uuid.UUID, new_password: st
     user = result.scalar_one_or_none()
     if not user:
         return False
-    if old_password and not verify_password(old_password, user.password_hash):
+    # Always prove possession of the current password. Treating a missing
+    # `old_password` as "skip the check" let anyone holding a session cookie —
+    # including a stolen one — silently take the account over.
+    if user.password_hash == CLERK_MANAGED_PASSWORD:
+        return False
+    if not old_password or not verify_password(old_password, user.password_hash):
         return False
     user.password_hash = hash_password(new_password)
     await db.commit()

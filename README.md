@@ -10,7 +10,7 @@ RepoHawk is an enterprise-grade fullstack AI application that combines code inte
 
 RepoHawk analyzes any Git repository and automatically:
 1. **Parses** the codebase using semantic AST analysis (`tree-sitter`)
-2. **Generates** architecture diagrams in Mermaid.js format
+2. **Generates** interactive architecture diagrams rendered with React Flow
 3. **Provides** intelligent Q&A through RAG (Retrieval-Augmented Generation)
 4. **Maintains** conversation memory for seamless interaction
 
@@ -49,7 +49,7 @@ Perfect for onboarding, documentation, code reviews, and architecture understand
 |-------|-------|---------|
 | **Frontend** | Next.js 14, TypeScript, Tailwind, shadcn/ui | User interface, diagram visualization, chat |
 | **Backend** | FastAPI, Python, SQLAlchemy | API, business logic, LLM orchestration |
-| **Agents** | LangGraph, Nvidia NIM / OpenRouter | Autonomous code analysis and diagram generation |
+| **Agents** | LangGraph, OpenRouter / AWS Bedrock | Autonomous code analysis and diagram generation |
 | **Data** | PostgreSQL + ChromaDB | Persistent storage and vector embeddings |
 | **Parsing** | tree-sitter | Semantic code analysis across 5+ languages |
 
@@ -68,7 +68,7 @@ For detailed architecture and implementation information, see:
 
 ### Prerequisites
 - Docker & Docker Compose
-- Python 3.11+
+- Python 3.12
 - Node.js 18+
 - Git
 
@@ -154,8 +154,8 @@ RepoHawk/
 - Generates code embeddings for vector search
 
 ### 2. Architecture Diagram Generation
-- LLM-powered diagram generation in Mermaid.js format
-- Automated quality critique and retry logic
+- LLM-powered diagram generation as React Flow nodes and edges
+- Every box and arrow is checked against facts read from the code
 - Interactive visualization in the frontend
 
 ### 3. Conversational RAG
@@ -224,8 +224,7 @@ Create `.env.local` in both `frontend/` and `backend/` directories:
 DATABASE_URL=postgresql://user:password@localhost:5432/repohawk
 CHROMADB_HOST=localhost
 CHROMADB_PORT=8000
-OPENAI_API_KEY=sk-...
-NVIDIA_NIM_API_KEY=nvapi-...
+OPENROUTER_API_KEY=sk-or-...
 DEBUG=false
 ```
 
@@ -244,12 +243,12 @@ NEXT_PUBLIC_APP_NAME=RepoHawk
 | **Frontend UI** | Next.js 14, React, TypeScript, Tailwind CSS |
 | **UI Components** | shadcn/ui (Radix Primitives) |
 | **State Management** | React Query (server), Zustand (client) |
-| **Visualization** | Mermaid.js + D3.js |
-| **Backend** | FastAPI, Python 3.11+ |
+| **Visualization** | React Flow (@xyflow/react) |
+| **Backend** | FastAPI, Python 3.12 |
 | **ORM** | SQLAlchemy 2.0 |
 | **Agent Framework** | LangGraph |
 | **Code Parsing** | tree-sitter (Python, JS, TS, Go, etc.) |
-| **LLM Integration** | Nvidia NIM, OpenRouter |
+| **LLM Integration** | OpenRouter (default), AWS Bedrock (optional) |
 | **Database** | PostgreSQL (metadata), ChromaDB (vectors) |
 | **Containerization** | Docker & Docker Compose |
 | **Migrations** | Alembic |

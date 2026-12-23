@@ -6,28 +6,47 @@ Handles the execution of the agentic analysis pipeline and database persistence.
 import uuid
 import asyncio
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 from sqlalchemy.ext.asyncio import AsyncSession
+import sqlalchemy as sa
 from sqlalchemy import select, update
 from app.models.repo import Repo
+from app.models.user import User
 from app.models.diagram import Diagram
 from app.models.notification import Notification
 from app.agents.graph import analysis_graph
 from app.core.progress import progress_manager, task_manager
+
+# An analysis has a 300s timeout per step and at most a handful of steps, so a
+# run older than this cannot still be making progress.
+STALE_ANALYSIS_TIMEOUT_MINUTES = 30
 
 logger = logging.getLogger("repohawk.analysis")
 
 
 async def recover_stale_analyses(db_factory):
     """
-    Called once at server startup. Any repo stuck in 'running' or 'queued'
-    state is from a previous server process that died (crash, restart, kill).
-    Mark these as 'failed' so the frontend stops showing an infinite spinner
-    and the user can re-run the analysis.
+    Called once at server startup. Marks repos as 'failed' when their analysis
+    is too old to still be alive, so the frontend stops showing an infinite
+    spinner and the user can re-run it.
+
+    Only runs older than STALE_ANALYSIS_TIMEOUT_MINUTES are touched: reaping
+    every 'running' row would also kill analyses still in flight on another
+    instance, or ones queued moments earlier during a rolling restart.
     """
+    cutoff = datetime.utcnow() - timedelta(minutes=STALE_ANALYSIS_TIMEOUT_MINUTES)
     async with db_factory() as db:
         result = await db.execute(
-            select(Repo).where(Repo.analysis_status.in_(["running", "queued"]))
+            select(Repo).where(
+                Repo.analysis_status.in_(["running", "queued"]),
+                # Leave alone anything recent enough to still be running, here or
+                # on another instance. A NULL means the run predates this column,
+                # so it belongs to a process that is definitely gone.
+                sa.or_(
+                    Repo.analysis_started_at.is_(None),
+                    Repo.analysis_started_at < cutoff,
+                ),
+            )
         )
         stale = result.scalars().all()
         if not stale:
@@ -77,6 +96,7 @@ async def run_repo_analysis(repo_id: uuid.UUID, db_factory):
                 return
 
             repo.analysis_status = "running"
+            repo.analysis_started_at = datetime.utcnow()
             init_event = {
                 "step": "git_cloner",
                 "log": f"🚀 Initializing high-speed clone for {repo.owner or ''}/{repo.name}...",
@@ -89,8 +109,18 @@ async def run_repo_analysis(repo_id: uuid.UUID, db_factory):
             await _safe_commit(db)
 
             # 2. Invoke Analysis Graph
+            # A private repo cannot be cloned anonymously. The UI lists the
+            # user's private repos, so without their OAuth token those analyses
+            # always failed at the clone step.
+            owner_token = None
+            if repo.user_id:
+                owner_token = (
+                    await db.execute(select(User.github_access_token).where(User.id == repo.user_id))
+                ).scalar_one_or_none()
+
             initial_state = {
                 "repo_url": repo.github_url,
+                "github_token": owner_token or "",
                 "repo_id": str(repo.id),
                 "progress_log": [],
                 "parsed_files": [],

@@ -27,7 +27,13 @@ async def get_or_create_session(
         except (ValueError, TypeError):
             sid = None
         if sid:
-            stmt = select(ChatSession).where(ChatSession.id == sid)
+            # Scope the lookup to this user: without the user_id filter, passing
+            # someone else's session id would resume their conversation and leak
+            # its history into the prompt.
+            stmt = select(ChatSession).where(
+                ChatSession.id == sid,
+                ChatSession.user_id == user_id,
+            )
             res = await db.execute(stmt)
             existing = res.scalar_one_or_none()
             if existing:

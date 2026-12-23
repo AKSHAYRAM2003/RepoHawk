@@ -1,0 +1,223 @@
+{
+ "name": "t3-turbo",
+ "url": "https://github.com/t3-oss/create-t3-turbo.git",
+ "commit": "8f945b7bb3bfb3ca8358d48b1ff0214079bc11ee",
+ "holdout": false,
+ "components": [
+  {
+   "id": "nextjs",
+   "aliases": [
+    "next.js app",
+    "nextjs app",
+    "web app"
+   ],
+   "paths": [
+    "apps/nextjs/"
+   ]
+  },
+  {
+   "id": "expo",
+   "aliases": [
+    "expo",
+    "mobile app",
+    "react native"
+   ],
+   "paths": [
+    "apps/expo/"
+   ]
+  },
+  {
+   "id": "tanstack",
+   "aliases": [
+    "tanstack"
+   ],
+   "paths": [
+    "apps/tanstack-start/"
+   ]
+  },
+  {
+   "id": "api",
+   "aliases": [
+    "trpc",
+    "api package",
+    "api router"
+   ],
+   "paths": [
+    "packages/api/"
+   ]
+  },
+  {
+   "id": "auth",
+   "aliases": [
+    "auth",
+    "better auth",
+    "authentication"
+   ],
+   "paths": [
+    "packages/auth/"
+   ]
+  },
+  {
+   "id": "db",
+   "aliases": [
+    "database",
+    "drizzle",
+    "vercel postgres"
+   ],
+   "paths": [
+    "packages/db/"
+   ]
+  },
+  {
+   "id": "ui",
+   "aliases": [
+    "ui package",
+    "ui components",
+    "component library"
+   ],
+   "paths": [
+    "packages/ui/"
+   ]
+  },
+  {
+   "id": "validators",
+   "aliases": [
+    "validators",
+    "validation"
+   ],
+   "paths": [
+    "packages/validators/"
+   ]
+  }
+ ],
+ "edges": [
+  [
+   "nextjs",
+   "api"
+  ],
+  [
+   "expo",
+   "api"
+  ],
+  [
+   "tanstack",
+   "api"
+  ],
+  [
+   "api",
+   "auth"
+  ],
+  [
+   "api",
+   "db"
+  ],
+  [
+   "api",
+   "validators"
+  ],
+  [
+   "auth",
+   "db"
+  ],
+  [
+   "nextjs",
+   "ui"
+  ],
+  [
+   "tanstack",
+   "ui"
+  ],
+  [
+   "nextjs",
+   "auth"
+  ],
+  [
+   "tanstack",
+   "auth"
+  ]
+ ],
+ "forbidden": [
+  "mongodb",
+  "stripe",
+  "kafka",
+  "dynamodb",
+  "lambda",
+  "s3",
+  "pusher",
+  "prometheus",
+  "grafana",
+  "replicate",
+  "elasticsearch",
+  "redis",
+  "celery",
+  "clerk",
+  "sentry"
+ ],
+ "questions": [
+  {
+   "q": "Where is the tRPC router assembled?",
+   "files": [
+    "packages/api/src/root.ts"
+   ]
+  },
+  {
+   "q": "How are posts queried and created?",
+   "files": [
+    "packages/api/src/router/post.ts"
+   ]
+  },
+  {
+   "q": "How is a protected procedure defined?",
+   "files": [
+    "packages/api/src/trpc.ts"
+   ]
+  },
+  {
+   "q": "How is authentication configured?",
+   "files": [
+    "packages/auth/src/index.ts"
+   ]
+  },
+  {
+   "q": "Where is the database schema?",
+   "files": [
+    "packages/db/src/schema.ts",
+    "packages/db/src/auth-schema.ts"
+   ]
+  },
+  {
+   "q": "How is the database client created?",
+   "files": [
+    "packages/db/src/client.ts"
+   ]
+  },
+  {
+   "q": "How does the mobile app call the API?",
+   "files": [
+    "apps/expo/src/utils/api.tsx"
+   ]
+  },
+  {
+   "q": "How does the Next.js app expose tRPC over HTTP?",
+   "files": [
+    "apps/nextjs/src/app/api/trpc/[trpc]/route.ts"
+   ]
+  },
+  {
+   "q": "Where are shared input validators?",
+   "files": [
+    "packages/validators/src/index.ts"
+   ]
+  },
+  {
+   "q": "Where is the theme toggle implemented?",
+   "files": [
+    "packages/ui/src/theme.tsx"
+   ]
+  },
+  {
+   "q": "How are payments processed?",
+   "files": []
+  }
+ ]
+}

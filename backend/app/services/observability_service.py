@@ -10,7 +10,6 @@ from app.models.qa_metrics import QAQuery
 from app.models.repo import Repo
 from app.core.config import settings
 
-CLONE_BASE_DIR = os.path.join(os.environ.get("TMPDIR", "/tmp"), "repohawk")
 CHROMA_PERSIST_DIR = os.path.join(os.getcwd(), "chroma_db")
 
 
@@ -30,23 +29,31 @@ def _get_dir_size_bytes(path: str) -> int:
     return total_size
 
 
-def _get_dir_items_count(path: str) -> int:
-    """Count subdirectories/clones in the directory."""
-    if not os.path.exists(path):
-        return 0
-    try:
-        return len([d for d in os.listdir(path) if os.path.isdir(os.path.join(path, d))])
-    except Exception:
-        return 0
+async def _user_clone_dirs(db: AsyncSession, user_id) -> List[str]:
+    """
+    Return the on-disk clone directories belonging to this user's repos.
+
+    Telemetry is per-user, so storage figures must only cover the caller's own
+    clones — never every clone on the host.
+    """
+    from app.agents.nodes.git_cloner import get_clone_path
+
+    result = await db.execute(select(Repo.id).where(Repo.user_id == user_id))
+    dirs = []
+    for (repo_id,) in result.all():
+        path = get_clone_path(str(repo_id))
+        if os.path.isdir(path):
+            dirs.append(path)
+    return dirs
 
 
 class ObservabilityService:
 
     @staticmethod
-    async def get_overview(db: AsyncSession, days: Optional[int] = 30) -> Dict[str, Any]:
-        """Aggregate high-level KPIs across AI and backend operations."""
-        query_filter = []
-        repo_filter = []
+    async def get_overview(db: AsyncSession, user_id, days: Optional[int] = 30) -> Dict[str, Any]:
+        """Aggregate high-level KPIs for this user's AI and backend operations."""
+        query_filter = [QAQuery.user_id == user_id]
+        repo_filter = [Repo.user_id == user_id]
         if days is not None and days > 0:
             cutoff = datetime.utcnow() - timedelta(days=days)
             query_filter.append(QAQuery.created_at >= cutoff)
@@ -80,9 +87,10 @@ class ObservabilityService:
         # ── Pipeline / Repo Aggregations ──
         repo_stmt = select(
             func.count(Repo.id).label("total_repos"),
-            func.coalesce(func.count(case((Repo.analysis_status == "completed", 1))), 0).label("completed_repos"),
+            # The pipeline writes "complete"; counting "completed" always gave 0.
+            func.coalesce(func.count(case((Repo.analysis_status == "complete", 1))), 0).label("completed_repos"),
             func.coalesce(func.count(case((Repo.analysis_status == "failed", 1))), 0).label("failed_repos"),
-            func.coalesce(func.count(case((Repo.analysis_status.in_(["queued", "cloning", "parsing", "diagramming", "indexing"]), 1))), 0).label("active_repos"),
+            func.coalesce(func.count(case((Repo.analysis_status.in_(["queued", "running", "cloning", "parsing", "diagramming", "indexing"]), 1))), 0).label("active_repos"),
         ).where(*repo_filter)
 
         repo_res = await db.execute(repo_stmt)
@@ -94,9 +102,10 @@ class ObservabilityService:
         active_repos = int(repo_stats.active_repos or 0)
         pipeline_success_rate = round((completed_repos / total_repos * 100) if total_repos > 0 else 100.0, 1)
 
-        # ── Disk & Storage Metrics ──
-        clone_storage_bytes = _get_dir_size_bytes(CLONE_BASE_DIR)
-        clone_count = _get_dir_items_count(CLONE_BASE_DIR)
+        # ── Disk & Storage Metrics (this user's clones only) ──
+        user_dirs = await _user_clone_dirs(db, user_id)
+        clone_storage_bytes = sum(_get_dir_size_bytes(d) for d in user_dirs)
+        clone_count = len(user_dirs)
 
         sys_disk = shutil.disk_usage("/")
         disk_free_gb = round(sys_disk.free / (1024 ** 3), 2)
@@ -151,10 +160,11 @@ class ObservabilityService:
         }
 
     @staticmethod
-    async def get_ai_telemetry(db: AsyncSession, limit: int = 50) -> Dict[str, Any]:
-        """Detailed AI metrics including latency breakdowns and recent queries."""
+    async def get_ai_telemetry(db: AsyncSession, user_id, limit: int = 50) -> Dict[str, Any]:
+        """Detailed AI metrics for this user, including latency breakdowns and recent queries."""
         stmt = (
             select(QAQuery)
+            .where(QAQuery.user_id == user_id)
             .order_by(desc(QAQuery.created_at))
             .limit(limit)
         )
@@ -197,7 +207,7 @@ class ObservabilityService:
         }
 
     @staticmethod
-    async def get_system_health(db: AsyncSession) -> Dict[str, Any]:
+    async def get_system_health(db: AsyncSession, user_id) -> Dict[str, Any]:
         """Health check and resource utilization for host server and database."""
         db_healthy = True
         try:
@@ -205,8 +215,9 @@ class ObservabilityService:
         except Exception:
             db_healthy = False
 
-        clone_storage_bytes = _get_dir_size_bytes(CLONE_BASE_DIR)
-        clone_count = _get_dir_items_count(CLONE_BASE_DIR)
+        user_dirs = await _user_clone_dirs(db, user_id)
+        clone_storage_bytes = sum(_get_dir_size_bytes(d) for d in user_dirs)
+        clone_count = len(user_dirs)
         chroma_storage_bytes = _get_dir_size_bytes(CHROMA_PERSIST_DIR)
 
         sys_disk = shutil.disk_usage("/")
@@ -230,9 +241,10 @@ class ObservabilityService:
         }
 
     @staticmethod
-    def run_garbage_collection(max_age_hours: int = 24) -> Dict[str, Any]:
-        """Trigger cleanup of stale clone directories."""
-        if not os.path.exists(CLONE_BASE_DIR):
+    async def run_garbage_collection(db: AsyncSession, user_id, max_age_hours: int = 24) -> Dict[str, Any]:
+        """Clean up stale clone directories belonging to this user's repos."""
+        user_dirs = await _user_clone_dirs(db, user_id)
+        if not user_dirs:
             return {"deleted_count": 0, "freed_mb": 0.0, "message": "No clone directory to clean."}
 
         now = time.time()
@@ -240,11 +252,7 @@ class ObservabilityService:
         deleted_count = 0
         reclaimed_bytes = 0
 
-        for item in os.listdir(CLONE_BASE_DIR):
-            item_path = os.path.join(CLONE_BASE_DIR, item)
-            if not os.path.isdir(item_path):
-                continue
-
+        for item_path in user_dirs:
             try:
                 mtime = os.path.getmtime(item_path)
                 age = now - mtime

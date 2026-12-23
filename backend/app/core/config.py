@@ -68,7 +68,8 @@ class Settings(BaseSettings):
     REDIS_URL: str = "redis://localhost:6379/0"
     CELERY_BROKER_URL: str = "redis://localhost:6379/0"
     CELERY_RESULT_BACKEND: str = "redis://localhost:6379/0"
-    VECTOR_STORE_BACKEND: str = "chroma"  # "chroma" or "pgvector"
+    # Only "chroma" is implemented; see _validate_config in app/main.py.
+    VECTOR_STORE_BACKEND: str = "chroma"
     SENTRY_DSN: str = ""
     ENVIRONMENT: str = "development"
     
@@ -78,6 +79,8 @@ class Settings(BaseSettings):
     RATE_LIMIT_ANALYSIS_WINDOW_SECONDS: int = 14400
     RATE_LIMIT_ANALYSIS_PER_HOUR: int = 5  # kept for backwards compatibility
     RATE_LIMIT_CHAT_PER_MINUTE: int = 20
+    RATE_LIMIT_LOGIN_PER_WINDOW: int = 10
+    RATE_LIMIT_LOGIN_WINDOW_SECONDS: int = 300
     MAX_PARSE_FILES: int = 5000
     
     class Config:

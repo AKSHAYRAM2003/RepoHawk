@@ -56,9 +56,12 @@ class AnalysisState(TypedDict, total=False):
     # Input
     repo_url: str
     repo_id: str                              # UUID from Postgres
+    github_token: str                         # optional; for cloning private repos
 
     # Step 3: Git Cloner
     cloned_path: str                          # /tmp/repohawk/{repo_id}/
+
+    source_url: str                           # GitHub "blob" URL at the analysed commit
 
     # Step 4: AST Parser
     parsed_files: List[ParsedFile]
