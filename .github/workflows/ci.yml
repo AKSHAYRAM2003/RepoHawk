@@ -55,6 +55,9 @@ jobs:
           pip install -r requirements.txt pytest httpx
 
       - name: Run Pytest Suite
+        env:
+          # Tests make no real model calls; the client only needs a value to exist
+          OPENROUTER_API_KEY: ci-placeholder
         run: pytest -v --disable-warnings
 
   docker-validate:
