@@ -33,6 +33,7 @@ interface ChatMessage {
   role: "user" | "assistant";
   content: string;
   sourceFiles?: string[];
+  steps?: string[];             // What the agent looked at while answering
   highlightNodeId?: string;
   codeRef?: { file: string; line_start: number; line_end: number };
   isLoading?: boolean;
@@ -682,6 +683,14 @@ function RateLimitCooldownCard({
 
 // ── Message Bubble ────────────────────────────────────────────────────────────
 
+function describeStep(name: string, args: Record<string, string>): string {
+  if (name === "search_code") return `Searched the code for “${args.query}”`;
+  if (name === "read_file") return `Read ${args.path}`;
+  if (name === "list_files") return `Listed ${args.folder || "the repository"}`;
+  if (name === "get_architecture") return "Checked the architecture";
+  return name;
+}
+
 function MessageBubble({
   message,
   onHighlightNode,
@@ -820,6 +829,13 @@ function MessageBubble({
           overflow: "hidden",
         }}
       >
+        {message.steps?.length ? (
+          <ul style={{ listStyle: "none", padding: 0, margin: "0 0 6px", fontSize: 11, opacity: 0.6 }}>
+            {message.steps.map((step, i) => (
+              <li key={i} style={{ wordBreak: "break-word" }}>{step}</li>
+            ))}
+          </ul>
+        ) : null}
         {message.isRateLimited ? (
           <RateLimitCooldownCard
             initialSeconds={message.retryAfterSeconds || 30}
@@ -1292,6 +1308,13 @@ export default function QAChatPanel({
                           isStreaming: true,
                         }
                       : m
+                  )
+                );
+              } else if (event.type === "tool") {
+                const step = describeStep(event.name, event.args || {});
+                setMessages((prev) =>
+                  prev.map((m) =>
+                    m.id === assistantId ? { ...m, steps: [...(m.steps || []), step] } : m
                   )
                 );
               } else if (event.type === "sources") {
