@@ -230,7 +230,8 @@ def invoke_with_fallback(llm: ChatOpenAI, messages, max_retries: int = 3):
     raise last_error
 
 
-def get_llm(model: Optional[str] = None, temperature: float = 0.2, timeout: float = 120.0) -> ChatOpenAI:
+def get_llm(model: Optional[str] = None, temperature: float = 0.2, timeout: float = 120.0,
+            max_tokens: Optional[int] = None) -> ChatOpenAI:
     """
     Creates a LangChain ChatOpenAI instance pointed at OpenRouter.
     
@@ -239,6 +240,8 @@ def get_llm(model: Optional[str] = None, temperature: float = 0.2, timeout: floa
                Defaults to MODEL_CHAT from config.
         temperature: LLM temperature. Lower = more deterministic.
         timeout: Request timeout in seconds. Longer for free tier models.
+        max_tokens: Longest reply. Without it OpenRouter holds credit for the longest reply the
+                    model can write (131k tokens on some) and refuses with 402 when that is too much.
     
     Returns:
         ChatOpenAI instance ready for .invoke() / .stream()
@@ -249,6 +252,7 @@ def get_llm(model: Optional[str] = None, temperature: float = 0.2, timeout: floa
         openai_api_base=settings.OPENROUTER_BASE_URL,
         temperature=temperature,
         timeout=timeout,
+        max_tokens=max_tokens,
         max_retries=0,
         default_headers={
             "HTTP-Referer": "https://repohawk.app",
@@ -266,7 +270,7 @@ def get_chat_llm():
     if settings.LLM_PROVIDER_CHAT == "bedrock":
         from app.core.bedrock import get_bedrock_llm
         return get_bedrock_llm("chat")
-    return get_llm(model=settings.MODEL_CHAT, temperature=0.1, timeout=30.0)
+    return get_llm(model=settings.MODEL_CHAT, temperature=0.1, timeout=30.0, max_tokens=8_000)
 
 
 def get_rewrite_llm():
@@ -275,7 +279,7 @@ def get_rewrite_llm():
     if settings.LLM_PROVIDER_REWRITE == "bedrock":
         from app.core.bedrock import get_bedrock_llm
         return get_bedrock_llm("rewrite")
-    return get_llm(model=settings.MODEL_REWRITE, temperature=0.0, timeout=15.0)
+    return get_llm(model=settings.MODEL_REWRITE, temperature=0.0, timeout=15.0, max_tokens=2_000)
 
 
 def get_diagram_llm():

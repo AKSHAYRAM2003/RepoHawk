@@ -214,6 +214,7 @@ async def github_oauth_callback(
     request: Request,
     response: Response,
     db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
     code: Optional[str] = None,
     state: Optional[str] = None,
 ):
@@ -232,6 +233,16 @@ async def github_oauth_callback(
 
     if not user_id:
         raise HTTPException(status_code=400, detail="Invalid state payload")
+
+    # The state token alone is not proof of intent: an attacker can hand their
+    # own signed state to a victim and have the victim's GitHub token stored on
+    # the attacker's account (or vice versa). Bind the callback to the browser
+    # session that started the flow.
+    if str(user_id) != str(current_user.id):
+        logger.warning(
+            f"OAuth state/session mismatch: state={user_id} session={current_user.id}"
+        )
+        raise HTTPException(status_code=400, detail="Invalid state parameter")
 
     # `return_url` is signed, but keep it a same-site relative path so it can
     # never be turned into an off-site redirect.

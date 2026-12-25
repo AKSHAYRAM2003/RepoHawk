@@ -48,10 +48,10 @@ const appNodeStyle = {
   width: 160,
   padding: "12px 14px",
   borderRadius: 14,
-  background: "linear-gradient(135deg, #1e1b4b 0%, #0d0e16 100%)",
-  border: "1.5px solid #6366f1",
-  boxShadow: "0 0 16px rgba(99, 102, 241, 0.25)",
-  color: "#f1f5f9",
+  background: "var(--surface-container)",
+  border: "1.5px solid var(--primary)",
+  boxShadow: "0 0 16px color-mix(in srgb, var(--primary) 25%, transparent)",
+  color: "var(--on-surface)",
   fontFamily: "system-ui, sans-serif",
   textAlign: "center" as const,
 };
@@ -59,8 +59,8 @@ const appNodeStyle = {
 function AppNode({ data }: NodeProps & { data: { label: string } }) {
   return (
     <div style={appNodeStyle}>
-      <Handle type="source" position={Position.Right} style={{ background: "#6366f1", width: 8, height: 8 }} />
-      <div style={{ fontSize: 9, fontWeight: 800, color: "#818cf8", textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 3 }}>
+      <Handle type="source" position={Position.Right} style={{ background: "var(--primary)", width: 8, height: 8 }} />
+      <div style={{ fontSize: 9, fontWeight: 800, color: "var(--primary)", textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 3 }}>
         Repository
       </div>
       <div style={{ fontSize: 13, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
@@ -79,10 +79,10 @@ function ManifestNode({ data }: NodeProps & { data: { file: string; ecosystem: s
         width: 180,
         padding: "10px 12px",
         borderRadius: 12,
-        background: "rgba(13, 14, 22, 0.95)",
+        background: "var(--surface-container-lowest)",
         border: `1.5px solid ${ecoColor}60`,
-        boxShadow: `0 4px 20px rgba(0, 0, 0, 0.4)`,
-        color: "#f1f5f9",
+        boxShadow: `0 4px 20px rgba(0,0,0,0.12)`,
+        color: "var(--on-surface)",
         fontFamily: "system-ui, sans-serif",
         position: "relative",
       }}
@@ -126,12 +126,12 @@ function DepNode({ data, selected }: NodeProps & { data: { name: string; version
         width: 200,
         padding: "8px 10px",
         borderRadius: 10,
-        background: selected ? "rgba(18, 20, 34, 0.98)" : "rgba(13, 14, 22, 0.95)",
-        border: `1.2px solid ${selected ? "#818cf8" : `${typeColor}40`}`,
+        background: selected ? "var(--surface-container-low)" : "var(--surface-container-lowest)",
+        border: `1.2px solid ${selected ? "var(--primary)" : `${typeColor}40`}`,
         boxShadow: selected 
-          ? `0 0 12px 2px rgba(129, 140, 248, 0.3), 0 4px 16px rgba(0,0,0,0.6)` 
-          : `0 2px 10px rgba(0, 0, 0, 0.45)`,
-        color: "#f1f5f9",
+          ? `0 0 12px 2px color-mix(in srgb, var(--primary) 30%, transparent), 0 4px 16px rgba(0,0,0,0.12)` 
+          : `0 2px 10px rgba(0,0,0,0.12)`,
+        color: "var(--on-surface)",
         fontFamily: "system-ui, sans-serif",
         cursor: "pointer",
         transition: "border-color 0.15s, box-shadow 0.15s",
@@ -220,7 +220,7 @@ function DependencyCanvasInner({ manifests, search, repoId }: DependencyCanvasPr
         source: "app-root",
         target: manifestId,
         animated: true,
-        style: { stroke: "#6366f1", strokeWidth: 1.5 },
+        style: { stroke: "var(--primary)", strokeWidth: 1.5 },
       });
 
       // Render deps (cap visual tree to top 30 to keep it performing and clean)
@@ -266,7 +266,7 @@ function DependencyCanvasInner({ manifests, search, repoId }: DependencyCanvasPr
             fontSize: 10,
             fontStyle: "italic",
             color: "var(--on-surface-variant)",
-            background: "rgba(255,255,255,0.03)",
+            background: "color-mix(in srgb, var(--on-surface) 4%, transparent)",
             border: "1px dashed var(--outline-variant)",
             borderRadius: 8,
             padding: "6px 10px",
@@ -357,18 +357,18 @@ function DependencyCanvasInner({ manifests, search, repoId }: DependencyCanvasPr
           minZoom={0.25}
           maxZoom={1.5}
         >
-          <Background color="#1e293b" size={1.5} style={{ opacity: 0.15 }} />
+          <Background color="var(--outline)" size={1.5} style={{ opacity: 0.25 }} />
           <Controls style={{ background: "var(--surface-container-high)", border: "1px solid var(--outline-variant)", borderRadius: 8, color: "var(--on-surface)" }} />
           <MiniMap
-            style={{ background: "#0d0e16", border: "1px solid var(--outline-variant)", borderRadius: 10 }}
-            maskColor="rgba(0, 0, 0, 0.4)"
+            style={{ background: "var(--surface-container-lowest)", border: "1px solid var(--outline-variant)", borderRadius: 10 }}
+            maskColor="rgba(0,0,0,0.12)"
             nodeColor={(n) => {
-              if (n.type === "appNode") return "#6366f1";
+              if (n.type === "appNode") return "var(--primary)";
               if (n.type === "manifestNode") return "#10b981";
               return "#38bdf8";
             }}
           />
-          <Panel position="bottom-center" style={{ background: "rgba(10,11,20,0.92)", border: "1px solid var(--outline-variant)", padding: "6px 12px", borderRadius: 8, fontSize: 10, display: "flex", gap: 12 }}>
+          <Panel position="bottom-center" style={{ background: "var(--surface-container-lowest)", border: "1px solid var(--outline-variant)", padding: "6px 12px", borderRadius: 8, fontSize: 10, display: "flex", gap: 12 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
               <span style={{ width: 6, height: 6, borderRadius: "50%", background: TYPE_COLORS.runtime }} /> Runtime
             </div>
@@ -469,12 +469,12 @@ function DependencyCanvasInner({ manifests, search, repoId }: DependencyCanvasPr
 
             <button
               onClick={() => handleAskAIAboutLib(selectedDep.dep.name, selectedDep.ecosystem)}
+              className="btn-brand"
               style={{
                 display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
                 padding: "8px 12px", borderRadius: 8,
-                background: "linear-gradient(135deg, #4a50c5, #00b08a)",
-                border: "none", color: "white", fontSize: 11, fontWeight: 600,
-                cursor: "pointer", transition: "opacity 0.15s"
+                border: "none", fontSize: 11, fontWeight: 600,
+                cursor: "pointer"
               }}
             >
               <Sparkles size={12} />

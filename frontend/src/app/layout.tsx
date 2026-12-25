@@ -24,22 +24,6 @@ const fkGrotesk = localFont({
   variable: "--font-sans",
 });
 
-const ppEditorial = localFont({
-  src: [
-    {
-      path: "../../public/fonts/PP Editorial Regular.ttf",
-      weight: "400",
-      style: "normal",
-    },
-    {
-      path: "../../public/fonts/PP Editorial Italic.ttf",
-      weight: "400",
-      style: "italic",
-    },
-  ],
-  variable: "--font-serif",
-});
-
 export const metadata: Metadata = {
   title: "RepoHawk - The Diagrams are the UI",
   description: "Instantly generate interactive diagrams from your codebase.",
@@ -53,7 +37,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${fkGrotesk.variable} ${ppEditorial.variable} h-full antialiased`}
+      className={`${fkGrotesk.variable} h-full antialiased`}
     >
       <head>
         <link

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from "react";
-import { Bell, BellDot, BellRing, CheckCheck, ExternalLink, Clock, GitBranch, Activity, AlertCircle } from "lucide-react";
+import { Bell, BellDot, CheckCheck, ExternalLink, Clock, GitBranch, Activity, AlertCircle } from "lucide-react";
 import { useNotifications } from "@/hooks/useNotifications";
 
 export default function NotificationBell() {
@@ -31,20 +31,20 @@ export default function NotificationBell() {
 
   const getIconBg = (type: string) => {
     switch (type) {
-      case "github_connected": return "rgba(99,102,241,0.12)";
+      case "github_connected": return "color-mix(in srgb, var(--primary) 12%, transparent)";
       case "repos_added": return "rgba(16,185,129,0.12)";
       case "push_detected": return "rgba(245,158,11,0.12)";
-      case "pr_opened": return "rgba(99,102,241,0.12)";
+      case "pr_opened": return "color-mix(in srgb, var(--primary) 12%, transparent)";
       default: return "rgba(255,255,255,0.06)";
     }
   };
 
   const getIconColor = (type: string) => {
     switch (type) {
-      case "github_connected": return "#818cf8";
+      case "github_connected": return "var(--primary)";
       case "repos_added": return "#10b981";
       case "push_detected": return "#f59e0b";
-      case "pr_opened": return "#818cf8";
+      case "pr_opened": return "var(--primary)";
       default: return "var(--on-surface-variant)";
     }
   };
@@ -70,18 +70,13 @@ export default function NotificationBell() {
         className="relative p-2 rounded-xl text-on-surface-variant hover-surface transition-all cursor-pointer"
         title="Notifications"
       >
-        {unreadCount > 0 ? (
-          <BellRing size={18} className="animate-pulse" style={{ color: "var(--primary)" }} />
-        ) : (
-          <Bell size={18} />
-        )}
+        <Bell size={18} strokeWidth={1.75} />
         {unreadCount > 0 && (
           <span
             className="absolute -top-0.5 -right-0.5 flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full text-[10px] font-bold leading-none"
             style={{
-              background: "linear-gradient(135deg, #4a50c5, #00b08a)",
+              background: "#3a57bb",
               color: "white",
-              boxShadow: "0 2px 8px rgba(74,80,197,0.35)",
             }}
           >
             {unreadCount > 99 ? "99+" : unreadCount}
@@ -91,7 +86,7 @@ export default function NotificationBell() {
 
       {isOpen && (
         <div
-          className="absolute left-0 mt-2 w-[380px] max-w-[90vw] rounded-2xl border overflow-hidden shadow-2xl"
+          className="absolute left-0 mt-2 w-[380px] max-md:fixed max-md:inset-x-3 max-md:top-14 max-md:w-auto rounded-2xl border overflow-hidden shadow-2xl"
           style={{
             backgroundColor: "var(--surface-container-high)",
             borderColor: "var(--outline-variant)",

@@ -22,6 +22,7 @@ from typing import Dict, Any, List, Optional, AsyncGenerator
 from pydantic import BaseModel, Field
 
 from app.agents.state import QAState, CodeRef
+from app.core.friendly_errors import friendly_error
 from app.core.llm import get_chat_llm, get_rewrite_llm, invoke_with_fallback
 from app.core.embeddings import get_embeddings
 from app.core.vector_store import get_chroma_client
@@ -589,7 +590,8 @@ async def astream_qa_answer(
         try:
             query_vector = await embeddings_client.embed_query_async(rewritten_question)
         except Exception as embed_err:
-            yield {"type": "error", "message": f"Embedding service unavailable: {embed_err}"}
+            logger.warning(f"QA stream: embedding failed ({embed_err})")
+            yield {"type": "error", "message": friendly_error(embed_err)}
             yield {
                 "type": "metrics",
                 "latency_total_ms": int((_time.monotonic() - started_at) * 1000),
@@ -781,7 +783,8 @@ async def astream_qa_answer(
                 if full_text:
                     yield {"type": "token", "delta": full_text[:_streamable_prefix(full_text)]}
             except Exception as invoke_err:
-                yield {"type": "error", "message": f"LLM call failed: {invoke_err}"}
+                logger.error(f"QA stream: LLM call failed ({invoke_err})")
+                yield {"type": "error", "message": friendly_error(invoke_err)}
                 yield {
                     "type": "metrics",
                     "latency_total_ms": int((_time.monotonic() - started_at) * 1000),
@@ -790,14 +793,14 @@ async def astream_qa_answer(
                     "latency_retrieval_ms": retrieval_ms,
                     "latency_llm_ms": int((_time.monotonic() - llm_start) * 1000),
                     "rewritten_question": rewritten_question,
-                    "error": str(invoke_err),
+                    "error": friendly_error(invoke_err),
                 }
                 yield {"type": "done"}
                 return
         llm_ms = int((_time.monotonic() - llm_start) * 1000)
 
         if not full_text.strip():
-            yield {"type": "error", "message": "Empty response from model"}
+            yield {"type": "error", "message": "The AI service sent back an empty answer. Ask again."}
             yield {
                 "type": "metrics",
                 "latency_total_ms": int((_time.monotonic() - started_at) * 1000),
@@ -863,7 +866,7 @@ async def astream_qa_answer(
 
     except Exception as e:
         logger.error(f"QA stream: Unexpected error — {e}", exc_info=True)
-        yield {"type": "error", "message": str(e)}
+        yield {"type": "error", "message": friendly_error(e)}
         yield {
             "type": "metrics",
             "latency_total_ms": int((_time.monotonic() - started_at) * 1000),
@@ -871,6 +874,6 @@ async def astream_qa_answer(
             "num_chunks_kept": num_chunks_kept,
             "latency_retrieval_ms": retrieval_ms,
             "latency_llm_ms": llm_ms,
-            "error": str(e),
+            "error": friendly_error(e),
         }
         yield {"type": "done"}

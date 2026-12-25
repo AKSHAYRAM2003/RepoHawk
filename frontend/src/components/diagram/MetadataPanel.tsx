@@ -36,7 +36,7 @@ function FileLink({ path, sourceUrl }: { path: string; sourceUrl?: string }) {
     fontFamily: "monospace",
     lineHeight: 1.7,
     wordBreak: "break-all",
-    color: sourceUrl ? "#818cf8" : "#64748b",
+    color: sourceUrl ? "var(--primary)" : "var(--on-surface-variant)",
   };
   if (!sourceUrl) return <span style={style}>{path}</span>;
   const href = sourceUrl + path.split("/").map(encodeURIComponent).join("/");
@@ -56,7 +56,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
           fontWeight: 800,
           letterSpacing: "0.1em",
           textTransform: "uppercase",
-          color: "#334155",
+          color: "var(--on-surface-variant)",
           marginBottom: 5,
         }}
       >
@@ -92,8 +92,8 @@ export default function MetadataPanel({
           style={{
             width: 280,
             flexShrink: 0,
-            borderLeft: "1px solid rgba(255,255,255,0.06)",
-            background: "rgba(8,9,14,0.97)",
+            borderLeft: "1px solid color-mix(in srgb, var(--on-surface) 6%, transparent)",
+            background: "var(--surface-container-lowest)",
             backdropFilter: "blur(20px)",
             padding: "20px",
             overflowY: "auto",
@@ -110,7 +110,7 @@ export default function MetadataPanel({
                 fontWeight: 800,
                 letterSpacing: "0.12em",
                 textTransform: "uppercase",
-                color: "#334155",
+                color: "var(--on-surface-variant)",
               }}
             >
               Component Details
@@ -121,17 +121,17 @@ export default function MetadataPanel({
                 width: 24,
                 height: 24,
                 borderRadius: 8,
-                border: "1px solid rgba(255,255,255,0.06)",
-                background: "rgba(255,255,255,0.03)",
-                color: "#475569",
+                border: "1px solid color-mix(in srgb, var(--on-surface) 6%, transparent)",
+                background: "color-mix(in srgb, var(--on-surface) 4%, transparent)",
+                color: "var(--on-surface-variant)",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
                 cursor: "pointer",
                 transition: "background 0.15s",
               }}
-              onMouseEnter={(e) => (e.currentTarget.style.background = "rgba(255,255,255,0.08)")}
-              onMouseLeave={(e) => (e.currentTarget.style.background = "rgba(255,255,255,0.03)")}
+              onMouseEnter={(e) => (e.currentTarget.style.background = "color-mix(in srgb, var(--on-surface) 8%, transparent)")}
+              onMouseLeave={(e) => (e.currentTarget.style.background = "color-mix(in srgb, var(--on-surface) 4%, transparent)")}
             >
               <X size={12} />
             </button>
@@ -169,7 +169,7 @@ export default function MetadataPanel({
                   {tm.icon}
                 </div>
                 <div>
-                  <p style={{ fontSize: 14, fontWeight: 700, color: "#f1f5f9", lineHeight: 1.2 }}>
+                  <p style={{ fontSize: 14, fontWeight: 700, color: "var(--on-surface)", lineHeight: 1.2 }}>
                     {node.data.label}
                   </p>
                   <p style={{ fontSize: 10, color: tm.color, fontWeight: 600, marginTop: 3 }}>
@@ -181,14 +181,14 @@ export default function MetadataPanel({
           })()}
 
           {/* Divider */}
-          <div style={{ height: 1, background: "rgba(255,255,255,0.04)" }} />
+          <div style={{ height: 1, background: "color-mix(in srgb, var(--on-surface) 4%, transparent)" }} />
 
           {/* Layer */}
           {node.data.layer && (
             <Field label="Layer">
               <div className="flex items-center gap-2">
-                <Layers size={11} style={{ color: "#475569" }} />
-                <span style={{ fontSize: 12, color: "#94a3b8" }}>
+                <Layers size={11} style={{ color: "var(--on-surface-variant)" }} />
+                <span style={{ fontSize: 12, color: "var(--on-surface-variant)" }}>
                   {LAYER_LABELS[node.data.layer] ?? node.data.layer}
                 </span>
               </div>
@@ -199,8 +199,8 @@ export default function MetadataPanel({
           {node.data.group && (
             <Field label="Group">
               <div className="flex items-center gap-2">
-                <Box size={11} style={{ color: "#475569" }} />
-                <span style={{ fontSize: 12, color: "#94a3b8" }}>{node.data.group}</span>
+                <Box size={11} style={{ color: "var(--on-surface-variant)" }} />
+                <span style={{ fontSize: 12, color: "var(--on-surface-variant)" }}>{node.data.group}</span>
               </div>
             </Field>
           )}
@@ -208,7 +208,7 @@ export default function MetadataPanel({
           {/* Description */}
           {node.data.description && (
             <Field label="Description">
-              <p style={{ fontSize: 12, color: "#64748b", lineHeight: 1.6 }}>
+              <p style={{ fontSize: 12, color: "var(--on-surface-variant)", lineHeight: 1.6 }}>
                 {node.data.description}
               </p>
             </Field>
@@ -219,13 +219,13 @@ export default function MetadataPanel({
             <Field label="Tech Stack">
               <div
                 style={{
-                  background: "rgba(255,255,255,0.03)",
-                  border: "1px solid rgba(255,255,255,0.06)",
+                  background: "color-mix(in srgb, var(--on-surface) 4%, transparent)",
+                  border: "1px solid color-mix(in srgb, var(--on-surface) 6%, transparent)",
                   borderRadius: 8,
                   padding: "6px 10px",
                   fontFamily: "monospace",
                   fontSize: 11,
-                  color: "#94a3b8",
+                  color: "var(--on-surface-variant)",
                 }}
               >
                 {node.data.tech}
@@ -239,7 +239,7 @@ export default function MetadataPanel({
                 <FileLink key={path} path={path} sourceUrl={node.data.source_url} />
               ))}
               {files.length > MAX_LISTED_FILES && (
-                <p style={{ fontSize: 10, color: "#475569" }}>+{files.length - MAX_LISTED_FILES} more</p>
+                <p style={{ fontSize: 10, color: "var(--on-surface-variant)" }}>+{files.length - MAX_LISTED_FILES} more</p>
               )}
             </Field>
           )}
@@ -248,7 +248,7 @@ export default function MetadataPanel({
             <Field label="Connections">
               {connections.map((e) => (
                 <div key={e.id} style={{ marginBottom: 8 }}>
-                  <p style={{ fontSize: 11, color: "#94a3b8" }}>
+                  <p style={{ fontSize: 11, color: "var(--on-surface-variant)" }}>
                     {labelOf(e.source)} {e.label} {labelOf(e.target)}
                     {e.unverified && <span style={{ color: "#f59e0b" }}> · unverified</span>}
                   </p>
@@ -259,14 +259,14 @@ export default function MetadataPanel({
           )}
 
           {/* Node ID */}
-          <div style={{ borderTop: "1px solid rgba(255,255,255,0.04)", paddingTop: 14, marginTop: 4 }}>
+          <div style={{ borderTop: "1px solid color-mix(in srgb, var(--on-surface) 4%, transparent)", paddingTop: 14, marginTop: 4 }}>
             <p
               style={{
                 fontSize: 9,
                 fontWeight: 800,
                 letterSpacing: "0.1em",
                 textTransform: "uppercase",
-                color: "#1e293b",
+                color: "var(--on-surface-variant)",
                 marginBottom: 5,
               }}
             >
@@ -276,7 +276,7 @@ export default function MetadataPanel({
               style={{
                 fontSize: 9,
                 fontFamily: "monospace",
-                color: "#334155",
+                color: "var(--on-surface-variant)",
                 wordBreak: "break-all",
               }}
             >

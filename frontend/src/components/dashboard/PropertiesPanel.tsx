@@ -1,12 +1,24 @@
 "use client";
 
 import React, { useState, useRef, useEffect, useCallback } from "react";
-import { MessageSquare, LayoutTemplate, PanelRightClose, PanelRightOpen, Layers, Tag, Cpu, Zap, Box, ArrowRight } from "lucide-react";
+import {
+  AppWindow, ArrowLeft, ArrowRight, Container, Database, Globe, LayoutTemplate, MessageSquare, MousePointerClick,
+  Package, PanelRightClose, PanelRightOpen, Server, Workflow, type LucideIcon,
+} from "lucide-react";
 import QAChatPanel from "./QAChatPanel";
 
 interface PropertiesPanelProps {
   repoId: string;
   validNodeIds?: string[];
+}
+
+interface Connection {
+  outgoing: boolean;
+  verb: string;
+  other: string;
+  proof?: string;
+  unverified: boolean;
+  colour: string;
 }
 
 interface SelectedNode {
@@ -18,191 +30,183 @@ interface SelectedNode {
     group?: string;
     description?: string;
     tech?: string;
+    files?: string[];
+    source_url?: string;
   };
+  connections?: Connection[];
 }
 
 const MIN_WIDTH = 280;
 const MAX_WIDTH = 640;
-const DEFAULT_WIDTH = 320;
+const DEFAULT_WIDTH = 340;
 
-const TYPE_META: Record<string, { label: string; color: string; bg: string; icon: string }> = {
-  app:            { label: "Application",    color: "#f59e0b", bg: "rgba(245,158,11,0.10)",  icon: "⚛" },
-  service:        { label: "Core Service",   color: "#10b981", bg: "rgba(16,185,129,0.10)",  icon: "⚙" },
-  package:        { label: "Shared Package", color: "#8b5cf6", bg: "rgba(139,92,246,0.10)",  icon: "⬡" },
-  agent:          { label: "Agent / Module", color: "#3b82f6", bg: "rgba(59,130,246,0.10)",  icon: "⟁" },
-  infrastructure: { label: "Infrastructure", color: "#64748b", bg: "rgba(100,116,139,0.10)", icon: "▦" },
-  external:       { label: "External",       color: "#ec4899", bg: "rgba(236,72,153,0.10)",  icon: "⊕" },
-  database:       { label: "Database",       color: "#06b6d4", bg: "rgba(6,182,212,0.10)",   icon: "⛁" },
+const TYPE_META: Record<string, { label: string; color: string; icon: LucideIcon }> = {
+  app:            { label: "Application",     color: "#f59e0b", icon: AppWindow },
+  service:        { label: "Core service",    color: "#10b981", icon: Server },
+  package:        { label: "Shared package",  color: "#8b5cf6", icon: Package },
+  agent:          { label: "Agent or module", color: "#3b82f6", icon: Workflow },
+  infrastructure: { label: "Infrastructure",  color: "#64748b", icon: Container },
+  external:       { label: "Outside service", color: "#ec4899", icon: Globe },
+  database:       { label: "Database",        color: "#06b6d4", icon: Database },
 };
 
 const LAYER_LABELS: Record<string, string> = {
-  "dev-tools":      "Developer Tools",
+  "dev-tools":      "Developer tools",
   "applications":   "Applications",
-  "core-services":  "Core Services / APIs",
-  "business-logic": "Business Logic",
-  "data-storage":   "Data Storage",
-  "external":       "External Systems",
+  "core-services":  "Core services",
+  "business-logic": "Business logic",
+  "data-storage":   "Data storage",
+  "external":       "External systems",
 };
 
-function Field({ label, icon, children }: { label: string; icon?: React.ReactNode; children: React.ReactNode }) {
+const FILES_SHOWN = 8;
+
+/** Links to the file at the analysed commit; plain text for diagrams saved without one. */
+function FilePath({ path, sourceUrl }: { path: string; sourceUrl?: string }) {
+  const folder = path.slice(0, path.lastIndexOf("/") + 1);
+  const text = (
+    <>
+      <span className="text-on-surface-variant">{folder}</span>
+      {path.slice(folder.length)}
+    </>
+  );
+  if (!sourceUrl) return <span className="break-all">{text}</span>;
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
-        {icon && <span style={{ color: "#334155" }}>{icon}</span>}
-        <p style={{ fontSize: 9, fontWeight: 800, letterSpacing: "0.1em", textTransform: "uppercase" as const, color: "#334155" }}>
-          {label}
-        </p>
-      </div>
+    <a
+      href={sourceUrl + path.split("/").map(encodeURIComponent).join("/")}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="break-all text-on-surface decoration-outline-variant underline-offset-4 hover:underline"
+    >
+      {text}
+    </a>
+  );
+}
+
+function Section({ title, count, children }: { title: string; count?: number; children: React.ReactNode }) {
+  return (
+    <section className="border-t border-outline-variant px-5 py-4">
+      <h3 className="mb-2.5 flex justify-between text-[13px] font-medium text-on-surface">
+        {title}
+        {count !== undefined && <span className="font-normal text-on-surface-variant tabular-nums">{count.toLocaleString()}</span>}
+      </h3>
       {children}
-    </div>
+    </section>
   );
 }
 
 function NodeProperties({ node, onAskAI }: { node: SelectedNode; onAskAI: (question: string) => void }) {
-  const tm = TYPE_META[node.data.type ?? "service"] ?? TYPE_META.service;
+  const [allFiles, setAllFiles] = useState(false);
+  const { label, layer, group, description, tech, files = [], source_url } = node.data;
+  const type = TYPE_META[node.data.type ?? "service"] ?? TYPE_META.service;
+  const connections = node.connections ?? [];
+  const facts = [
+    ["Layer", layer && (LAYER_LABELS[layer] ?? layer)],
+    ["Group", group],
+    ["Built with", tech],
+  ].filter(([, value]) => value);
 
-  const suggestedQuestions = [
-    `What does the ${node.data.label} component do?`,
-    `How does ${node.data.label} connect to other components?`,
-    `What files make up ${node.data.label}?`,
+  const questions = [
+    `What does ${label} do?`,
+    `How does ${label} connect to other parts?`,
+    `Which files make up ${label}?`,
   ];
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 14, padding: "16px", overflowY: "auto", flex: 1, scrollbarWidth: "thin" }}>
-      {/* Hero type card */}
-      <div
-        style={{
-          background: tm.bg,
-          border: `1px solid ${tm.color}30`,
-          borderRadius: 12,
-          padding: "14px",
-          display: "flex",
-          alignItems: "center",
-          gap: 12,
-        }}
-      >
-        <div
-          style={{
-            width: 44,
-            height: 44,
-            borderRadius: 12,
-            background: `${tm.color}18`,
-            border: `1px solid ${tm.color}40`,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            fontSize: 20,
-            flexShrink: 0,
-          }}
-        >
-          {tm.icon}
-        </div>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <p style={{ fontSize: 15, fontWeight: 700, color: "var(--on-surface)", lineHeight: 1.2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-            {node.data.label}
-          </p>
-          <p style={{ fontSize: 11, color: tm.color, fontWeight: 600, marginTop: 3 }}>
-            {tm.label}
-          </p>
-        </div>
-      </div>
-
-      <div style={{ height: 1, background: "var(--outline-variant)" }} />
-
-      {/* Properties */}
-      {node.data.layer && (
-        <Field label="Layer" icon={<Layers size={10} />}>
-          <span style={{ fontSize: 12, color: "var(--on-surface-variant)" }}>
-            {LAYER_LABELS[node.data.layer] ?? node.data.layer}
-          </span>
-        </Field>
-      )}
-
-      {node.data.group && (
-        <Field label="Group" icon={<Box size={10} />}>
-          <span style={{ fontSize: 12, color: "var(--on-surface-variant)" }}>
-            {node.data.group}
-          </span>
-        </Field>
-      )}
-
-      {node.data.description && (
-        <Field label="Description">
-          <p style={{ fontSize: 12, color: "var(--on-surface-variant)", lineHeight: 1.6 }}>
-            {node.data.description}
-          </p>
-        </Field>
-      )}
-
-      {node.data.tech && (
-        <Field label="Tech Stack" icon={<Cpu size={10} />}>
-          <div
+    <div className="flex-1 overflow-y-auto text-[13px] leading-5" style={{ scrollbarWidth: "thin" }}>
+      <div className="px-5 pt-5 pb-4">
+        <div className="flex items-center gap-3">
+          <span
+            className="flex size-10 shrink-0 items-center justify-center rounded-xl"
             style={{
-              background: "rgba(255,255,255,0.03)",
-              border: "1px solid rgba(255,255,255,0.06)",
-              borderRadius: 8,
-              padding: "6px 10px",
-              fontFamily: "monospace",
-              fontSize: 11,
-              color: "var(--on-surface-variant)",
+              background: `color-mix(in srgb, ${type.color} 14%, transparent)`,
+              color: `color-mix(in srgb, ${type.color} 70%, var(--on-surface))`,
             }}
           >
-            {node.data.tech}
+            <type.icon size={20} strokeWidth={1.75} />
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-lg leading-6 tracking-[-0.02em] break-words text-on-surface">{label}</h2>
+            <p className="text-on-surface-variant">{type.label}</p>
           </div>
-        </Field>
+        </div>
+        {description && <p className="mt-4 text-on-surface">{description}</p>}
+        {facts.length > 0 && (
+          <dl className="mt-4 grid grid-cols-[84px_1fr] gap-y-1.5">
+            {facts.map(([name, value]) => (
+              <React.Fragment key={name}>
+                <dt className="text-on-surface-variant">{name}</dt>
+                <dd className="break-words text-on-surface">{value}</dd>
+              </React.Fragment>
+            ))}
+          </dl>
+        )}
+      </div>
+
+      <Section title="Ask about it">
+        <ul className="-mx-2">
+          {questions.map((q) => (
+            <li key={q}>
+              <button
+                type="button"
+                onClick={() => onAskAI(q)}
+                className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-2 py-2 text-left text-on-surface hover:bg-surface-high"
+              >
+                {q}
+                <MessageSquare size={14} className="shrink-0 text-on-surface-variant" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Section>
+
+      {connections.length > 0 && (
+        <Section title="Connections" count={connections.length}>
+          <ul className="space-y-3">
+            {connections.map((c, i) => (
+              <li key={i} className="flex gap-2.5">
+                {c.outgoing ? (
+                  <ArrowRight size={14} className="mt-[3px] shrink-0" style={{ color: c.colour }} />
+                ) : (
+                  <ArrowLeft size={14} className="mt-[3px] shrink-0" style={{ color: c.colour }} />
+                )}
+                <div className="min-w-0">
+                  <p className="text-on-surface">
+                    {c.outgoing ? `${c.verb[0].toUpperCase()}${c.verb.slice(1)} ${c.other}` : `${c.other} ${c.verb} it`}
+                    {c.unverified && <span className="text-on-surface-variant"> (not verified)</span>}
+                  </p>
+                  {c.proof && (
+                    <p className="text-xs leading-[18px]">
+                      <FilePath path={c.proof} sourceUrl={source_url} />
+                    </p>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Section>
       )}
 
-      <div style={{ height: 1, background: "var(--outline-variant)" }} />
-
-      {/* Ask AI section */}
-      <Field label="Ask AI about this component" icon={<Zap size={10} />}>
-        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          {suggestedQuestions.map((q) => (
+      {files.length > 0 && (
+        <Section title="Files" count={files.length}>
+          <ul className="space-y-1.5 text-xs leading-[18px]">
+            {(allFiles ? files : files.slice(0, FILES_SHOWN)).map((path) => (
+              <li key={path}>
+                <FilePath path={path} sourceUrl={source_url} />
+              </li>
+            ))}
+          </ul>
+          {files.length > FILES_SHOWN && (
             <button
-              key={q}
-              onClick={() => onAskAI(q)}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 8,
-                padding: "8px 10px",
-                borderRadius: 8,
-                border: "1px solid rgba(99,102,241,0.2)",
-                background: "rgba(99,102,241,0.04)",
-                cursor: "pointer",
-                textAlign: "left",
-                color: "var(--on-surface-variant)",
-                fontSize: 11,
-                lineHeight: 1.4,
-                transition: "all 0.12s",
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.background = "rgba(99,102,241,0.1)";
-                e.currentTarget.style.borderColor = "rgba(99,102,241,0.4)";
-                e.currentTarget.style.color = "var(--on-surface)";
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.background = "rgba(99,102,241,0.04)";
-                e.currentTarget.style.borderColor = "rgba(99,102,241,0.2)";
-                e.currentTarget.style.color = "var(--on-surface-variant)";
-              }}
+              type="button"
+              onClick={() => setAllFiles(!allFiles)}
+              className="mt-3 cursor-pointer text-xs text-on-surface underline decoration-outline-variant underline-offset-4 hover:decoration-current"
             >
-              <span style={{ flex: 1 }}>{q}</span>
-              <ArrowRight size={11} style={{ flexShrink: 0, color: "#6366f1" }} />
+              {allFiles ? "Show fewer" : `Show all ${files.length.toLocaleString()}`}
             </button>
-          ))}
-        </div>
-      </Field>
-
-      {/* Node ID (debug) */}
-      <div style={{ borderTop: "1px solid rgba(255,255,255,0.04)", paddingTop: 10, marginTop: 4 }}>
-        <p style={{ fontSize: 9, fontWeight: 800, letterSpacing: "0.1em", textTransform: "uppercase" as const, color: "#1e293b", marginBottom: 4 }}>
-          Node ID
-        </p>
-        <p style={{ fontSize: 9, fontFamily: "monospace", color: "#334155", wordBreak: "break-all" }}>
-          {node.id}
-        </p>
-      </div>
+          )}
+        </Section>
+      )}
     </div>
   );
 }
@@ -291,7 +295,7 @@ export default function PropertiesPanel({ repoId, validNodeIds = [] }: Propertie
   return (
     <aside
       ref={panelRef}
-      className="relative flex flex-col border-l border-outline-variant bg-surface-low transition-[border] duration-150"
+      className="relative flex flex-col border-l border-outline-variant bg-surface transition-[border] duration-150"
       style={{
         width: isCollapsed ? 48 : width,
         minWidth: isCollapsed ? 48 : MIN_WIDTH,
@@ -345,7 +349,7 @@ export default function PropertiesPanel({ repoId, validNodeIds = [] }: Propertie
             >
               <button
                 onClick={() => setActiveTab("properties")}
-                className={`flex-1 flex items-center justify-center gap-2 py-1.5 px-2 text-xs font-semibold rounded-lg transition-all ${
+                className={`flex-1 flex items-center justify-center gap-2 py-1.5 px-2 text-[13px] font-medium rounded-lg transition-all ${
                   activeTab === "properties"
                     ? "bg-surface text-on-surface shadow-sm"
                     : "text-on-surface-variant hover:text-on-surface"
@@ -353,21 +357,10 @@ export default function PropertiesPanel({ repoId, validNodeIds = [] }: Propertie
               >
                 <LayoutTemplate size={13} />
                 Properties
-                {selectedNode && (
-                  <span
-                    style={{
-                      width: 6,
-                      height: 6,
-                      borderRadius: "50%",
-                      background: "#6366f1",
-                      flexShrink: 0,
-                    }}
-                  />
-                )}
               </button>
               <button
                 onClick={() => setActiveTab("qa")}
-                className={`flex-1 flex items-center justify-center gap-2 py-1.5 px-2 text-xs font-semibold rounded-lg transition-all ${
+                className={`flex-1 flex items-center justify-center gap-2 py-1.5 px-2 text-[13px] font-medium rounded-lg transition-all ${
                   activeTab === "qa"
                     ? "bg-surface text-on-surface shadow-sm"
                     : "text-on-surface-variant hover:text-on-surface"
@@ -384,20 +377,13 @@ export default function PropertiesPanel({ repoId, validNodeIds = [] }: Propertie
             {activeTab === "properties" && (
               <>
                 {selectedNode ? (
-                  <NodeProperties node={selectedNode} onAskAI={handleAskAI} />
+                  <NodeProperties key={selectedNode.id} node={selectedNode} onAskAI={handleAskAI} />
                 ) : (
-                  <div className="flex-1 flex flex-col items-center justify-center text-center space-y-3 opacity-60 p-6">
-                    <div
-                      className="w-12 h-12 rounded-2xl flex items-center justify-center"
-                      style={{ background: "color-mix(in srgb, var(--on-surface) 8%, transparent)" }}
-                    >
-                      <LayoutTemplate size={22} className="text-on-surface-variant" />
-                    </div>
-                    <p className="text-sm font-semibold text-on-surface">
-                      No node selected
-                    </p>
-                    <p className="text-xs text-on-surface-variant px-4 leading-relaxed">
-                      Click on any component in the Architecture Canvas to view its details and ask AI questions about it.
+                  <div className="flex flex-1 flex-col items-center justify-center px-8 text-center">
+                    <MousePointerClick size={24} strokeWidth={1.5} className="text-on-surface-variant" />
+                    <p className="mt-3 text-[15px] text-on-surface">Pick a box on the map</p>
+                    <p className="mt-1 text-[13px] leading-5 text-on-surface-variant">
+                      You will see what it does, what it connects to and the files behind it.
                     </p>
                   </div>
                 )}
@@ -423,7 +409,7 @@ export default function PropertiesPanel({ repoId, validNodeIds = [] }: Propertie
             onClick={() => { setActiveTab("properties"); setIsCollapsed(false); }}
             className={`p-2.5 rounded-xl transition-colors ${
               activeTab === "properties"
-                ? "active-primary"
+                ? "bg-surface-high text-on-surface"
                 : "text-on-surface-variant hover-surface"
             }`}
             title="Properties"
@@ -434,7 +420,7 @@ export default function PropertiesPanel({ repoId, validNodeIds = [] }: Propertie
             onClick={() => { setActiveTab("qa"); setIsCollapsed(false); }}
             className={`p-2.5 rounded-xl transition-colors ${
               activeTab === "qa"
-                ? "active-primary"
+                ? "bg-surface-high text-on-surface"
                 : "text-on-surface-variant hover-surface"
             }`}
             title="QA Agent"

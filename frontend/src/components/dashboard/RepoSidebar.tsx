@@ -3,18 +3,12 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { 
-  FolderGit2, 
-  Search, 
-  Map, 
-  FileCode2, 
-  PackageCheck, 
-  TerminalSquare, 
-  Settings, 
-  ChevronLeft,
-  ChevronRight,
+import {
+  FolderGit2,
+  Search,
+  FileCode2,
+  Settings,
   ChevronDown,
-  Plus,
   User,
   LogOut,
   Sun,
@@ -33,12 +27,22 @@ import {
   Trash2,
   Eye,
   EyeOff,
-  Activity
+  Activity,
+  Backpack,
+  SquarePen,
+  Workflow,
+  Package,
+  SquareTerminal,
+  Menu,
+  PanelLeft,
+  type LucideIcon
 } from "lucide-react";
 import { sileo } from "sileo";
 import { useTheme } from "@/components/ThemeProvider";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToastPosition } from "@/contexts/ToastContext";
+import { LogoMark } from "@/components/landing/Navbar";
+import AgentIcon, { type Agent } from "./AgentIcon";
 import ReadmeGeneratorModal from "./ReadmeGeneratorModal";
 import SearchModal from "./SearchModal";
 import NotificationBell from "@/components/notifications/NotificationBell";
@@ -49,30 +53,24 @@ interface RepoSidebarProps {
   repoId?: string;
 }
 
-interface SubMenuItem {
-  name: string;
-  href: string;
-  icon: React.ComponentType<{ size?: number; className?: string }>;
-}
-
 interface MenuItem {
   name: string;
   href?: string;
-  icon: React.ComponentType<{ size?: number; className?: string }>;
-  external?: boolean;
-  action?: string;
-  subItems?: SubMenuItem[];
+  onClick?: () => void;
+  icon?: LucideIcon;
+  agent?: Agent;
+  hint?: string;
 }
 
 interface MenuGroup {
-  section: string;
+  section?: string;
   items: MenuItem[];
 }
 
 export default function RepoSidebar({ repoId }: RepoSidebarProps) {
   const pathname = usePathname();
   const [isCollapsed, setIsCollapsed] = useState(false);
-  const [isMyReposOpen, setIsMyReposOpen] = useState(true);
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [activeRepoId, setActiveRepoId] = useState<string | undefined>(repoId);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
@@ -212,274 +210,156 @@ export default function RepoSidebar({ repoId }: RepoSidebarProps) {
     }
   };
 
+  useEffect(() => {
+    if (!isDrawerOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setIsDrawerOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isDrawerOpen]);
+
+  const repoHref = (path = "") => (activeRepoId ? `/repo/${activeRepoId}${path}` : undefined);
+
   const menuItems: MenuGroup[] = [
-    { section: "Overview", items: [
-      { 
-        name: "My Repositories", 
-        icon: FolderGit2,
-        subItems: [
-          { name: "Dashboard", href: `/dashboard/${user?.id || ""}`, icon: FolderGit2 },
-          { name: "New Repo", href: `/new-repo/${user?.id || ""}`, icon: Plus }
-        ]
-      },
-      { name: "Global Search", href: "#", icon: Search, action: "cmd-k" }
+    { items: [
+      { name: "New repository", href: `/new-repo/${user?.id || ""}`, icon: SquarePen },
+      { name: "Search code", icon: Search, onClick: activeRepoId ? () => setIsSearchModalOpen(true) : undefined, hint: "⌘K" },
+      { name: "Repositories", href: `/dashboard/${user?.id || ""}`, icon: FolderGit2 },
+      { name: "Observability", href: "/observability", icon: Activity }
     ]},
-    {
-      section: "Analysis Context", items: [
-        { name: "Architecture Canvas", href: activeRepoId ? `/repo/${activeRepoId}` : undefined, icon: Map },
-        { name: "Source Files", href: activeRepoId ? `/repo/${activeRepoId}/files` : undefined, icon: FileCode2 },
-        { name: "Dependencies", href: activeRepoId ? `/repo/${activeRepoId}/dependencies` : undefined, icon: PackageCheck },
-        { name: "Pipeline Logs", href: activeRepoId ? `/repo/${activeRepoId}/logs` : undefined, icon: TerminalSquare }
-      ]
-    },
-    {
-      section: "AI Tools", items: [
-        { name: "Generate README", href: "#", icon: FileText, action: activeRepoId ? "generate-readme" : undefined }
-      ]
-    },
-    {
-      section: "System & AI", items: [
-        { name: "Observability", href: "/observability", icon: Activity }
-      ]
-    }
+    { section: "This repository", items: [
+      { name: "Architecture", href: repoHref(), icon: Workflow },
+      { name: "Files", href: repoHref("/files"), icon: FileCode2 },
+      { name: "Dependencies", href: repoHref("/dependencies"), icon: Package },
+      { name: "Logs", href: repoHref("/logs"), icon: SquareTerminal },
+      { name: "Write README", icon: FileText, onClick: activeRepoId ? () => setIsReadmeModalOpen(true) : undefined }
+    ]},
+    { section: "Agents", items: [
+      { name: "Scout", href: repoHref("/scout"), agent: "scout" },
+      { name: "Blind Spots", href: repoHref("/blind-spots"), agent: "blind-spots" },
+      { name: "Backpack", href: repoHref("/backpack"), agent: "backpack" }
+    ]}
   ];
 
+  const renderItem = (item: MenuItem) => {
+    const Icon = item.icon;
+    const active = !!item.href && pathname === item.href;
+    const row = `flex w-full items-center gap-3 rounded-lg px-2 h-10 text-[15px] text-on-surface transition-colors ${
+      isCollapsed ? "md:justify-center" : ""
+    }`;
+    const content = (
+      <>
+        <span className="flex w-6 shrink-0 justify-center">
+          {item.agent ? <AgentIcon agent={item.agent} size={26} /> : Icon && <Icon size={20} strokeWidth={1.75} />}
+        </span>
+        <span className={`truncate ${isCollapsed ? "md:sr-only" : ""}`}>{item.name}</span>
+        {item.hint && !isCollapsed && (
+          <kbd className="ml-auto hidden font-sans text-xs text-on-surface-variant md:inline">{item.hint}</kbd>
+        )}
+      </>
+    );
+    const title = isCollapsed ? item.name : undefined;
+
+    if (item.href) {
+      return (
+        <Link
+          href={item.href}
+          title={title}
+          aria-current={active ? "page" : undefined}
+          onClick={() => setIsDrawerOpen(false)}
+          className={`${row} ${active ? "active-primary" : "hover-surface"}`}
+        >
+          {content}
+        </Link>
+      );
+    }
+    return (
+      <button
+        type="button"
+        disabled={!item.onClick}
+        title={item.onClick ? title : "Open a repository first"}
+        onClick={() => {
+          setIsDrawerOpen(false);
+          item.onClick?.();
+        }}
+        className={`${row} cursor-pointer text-left disabled:cursor-not-allowed disabled:opacity-40 ${item.onClick ? "hover-surface" : ""}`}
+      >
+        {content}
+      </button>
+    );
+  };
+
   return (
-    <aside 
-      className="relative flex flex-col border-r border-outline-variant bg-surface-low transition-all duration-300 ease-in-out"
-      style={{ width: isCollapsed ? 64 : 256 }}
+    <>
+    {/* Phones: a bar with the menu button; the sidebar slides over the page. */}
+    <div className="flex h-14 shrink-0 items-center gap-2 border-b border-outline-variant px-3 md:hidden">
+      <button
+        type="button"
+        onClick={() => setIsDrawerOpen(true)}
+        aria-label="Open menu"
+        aria-expanded={isDrawerOpen}
+        className="grid h-11 w-11 place-items-center rounded-lg hover-surface"
+      >
+        <Menu size={20} strokeWidth={1.75} />
+      </button>
+      <LogoMark className="h-6 w-auto" />
+      <span className="text-lg tracking-[-0.025em]">RepoHawk</span>
+    </div>
+    {isDrawerOpen && (
+      <div className="fixed inset-0 z-40 bg-black/50 md:hidden" onClick={() => setIsDrawerOpen(false)} />
+    )}
+
+    <aside
+      className={`flex shrink-0 flex-col bg-[var(--sidebar)] text-on-surface max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-50 max-md:w-72 md:relative md:border-r md:border-outline-variant md:transition-[width] md:duration-200 ${
+        isDrawerOpen ? "" : "max-md:hidden"
+      } ${isCollapsed ? "md:w-16" : "md:w-64"}`}
     >
       {/* Header */}
-      <div
-        className="h-14 flex items-center justify-between px-4 border-b border-outline-variant shrink-0"
-      >
-        {!isCollapsed && (
-          <div className="flex items-center gap-1 text-on-surface">
-            <div className="h-8 w-auto text-primary">
-              <svg
-                width="34"
-                height="36"
-                viewBox="0 0 49 40"
-                fill="none"
-                className="h-full w-auto"
-                xmlns="http://www.w3.org/2000/svg"
-              >
-                <defs>
-                  <linearGradient id="logo-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor="#4a50c5" />
-                    <stop offset="100%" stopColor="#00b08a" />
-                  </linearGradient>
-                </defs>
-                <g id="logomark">
-                  <path
-                    fillRule="evenodd"
-                    clipRule="evenodd"
-                    d="M17 0C17.5523 0 18 0.447715 18 1V8.39648C18 8.61918 18.2693 8.7307 18.4268 8.57324L26.4141 0.585938C26.7891 0.210936 27.2978 7.97938e-05 27.8281 0H36.5859C36.8511 4.04019e-05 37.1055 0.105468 37.293 0.292969L40.293 3.29297C40.6834 3.68347 40.6834 4.31653 40.293 4.70703L36.4268 8.57324C36.2693 8.73073 36.3808 8.99997 36.6035 9H44.5859C44.8511 9.00004 45.1055 9.10547 45.293 9.29297L48.293 12.293C48.6834 12.6835 48.6834 13.3165 48.293 13.707L44.3535 17.6465C44.1583 17.8417 44.1583 18.1583 44.3535 18.3535L47.5859 21.5859C48.4914 22.4914 49 23.7195 49 25C49 26.2805 48.4913 27.5086 47.5859 28.4141L36.5859 39.4141C36.2109 39.7891 35.7022 39.9999 35.1719 40H32C31.4477 40 31 39.5523 31 39V31.6035C31 31.3808 30.7307 31.2693 30.5732 31.4268L22.5859 39.4141C22.2109 39.7891 21.7022 39.9999 21.1719 40H12.4141C12.1489 40 11.8945 39.8945 11.707 39.707L8.70703 36.707C8.31661 36.3165 8.31661 35.6835 8.70703 35.293L12.5732 31.4268C12.7307 31.2693 12.6192 31 12.3965 31H4.41406C4.1489 31 3.89453 30.8945 3.70703 30.707L0.707031 27.707C0.316606 27.3165 0.316607 26.6835 0.707031 26.293L4.64648 22.3535C4.8417 22.1583 4.8417 21.8417 4.64648 21.6465L1.41406 18.4141C0.508652 17.5086 0 16.2805 0 15C0 13.7195 0.508651 12.4914 1.41406 11.5859L12.4141 0.585938C12.7891 0.210936 13.2978 8.00463e-05 13.8281 0H17ZM20.0713 9C18.7452 9 17.4728 9.52716 16.5352 10.4648L5.85352 21.1465C5.53861 21.4615 5.76165 21.9999 6.20703 22H20.793C21.2383 22.0001 21.4613 22.5386 21.1465 22.8535L13.8535 30.1465C13.5386 30.4615 13.7616 30.9999 14.207 31H28.9287C30.2548 31 31.5272 30.4728 32.4648 29.5352L43.1465 18.8535C43.4417 18.5583 43.2642 18.0663 42.874 18.0059L42.793 18H28.207C27.7616 18 27.5386 17.4615 27.8535 17.1465L35.1465 9.85352C35.4614 9.53855 35.2384 9.00006 34.793 9H20.0713Z"
-                    fill="url(#logo-gradient)"
-                  />
-                </g>
-              </svg>
-            </div>
-            <h2 className="text-on-surface text-2xl font-headline font-extrabold leading-tight tracking-[-0.02em]">
-              RepoHawk
-            </h2>
-          </div>
-        )}
-        <button 
-          onClick={() => setIsCollapsed(!isCollapsed)}
-          className="p-1.5 rounded-lg text-on-surface-variant hover-surface transition-colors"
-          style={{ marginLeft: isCollapsed ? "auto" : undefined, marginRight: isCollapsed ? "auto" : undefined }}
-          title={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+      <div className={`flex shrink-0 items-center gap-1 px-3 pt-3 pb-2 ${isCollapsed ? "md:flex-col" : ""}`}>
+        <Link
+          href={`/dashboard/${user?.id || ""}`}
+          className={`mr-auto flex items-center gap-2 px-1 ${isCollapsed ? "md:mr-0 md:mb-2" : ""}`}
         >
-          {isCollapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
-        </button>
+          <LogoMark className="h-6 w-auto shrink-0" />
+          <span className={`text-lg tracking-[-0.025em] ${isCollapsed ? "md:sr-only" : ""}`}>RepoHawk</span>
+        </Link>
         <NotificationBell />
+        <button
+          type="button"
+          onClick={() => (isDrawerOpen ? setIsDrawerOpen(false) : setIsCollapsed(!isCollapsed))}
+          className="grid h-9 w-9 cursor-pointer place-items-center rounded-lg text-on-surface-variant hover-surface"
+          aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+        >
+          <PanelLeft size={18} strokeWidth={1.75} />
+        </button>
       </div>
 
-      {/* Nav groups */}
-      <div className="flex-1 overflow-y-auto py-3 scrollbar-hide">
-        <nav className="space-y-5 px-2">
-          {menuItems.map((group, gIdx) => (
-            <div key={gIdx}>
-              {!isCollapsed && (
-                <div className="px-3 mb-1.5 text-[9px] uppercase font-extrabold tracking-[0.12em] text-on-surface-variant opacity-60">
-                  {group.section}
-                </div>
+      {/* Navigation */}
+      <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-2 scrollbar-hide">
+        {menuItems.map((group) => (
+          (!group.section || activeRepoId) && (
+            <div key={group.section ?? "main"}>
+              {group.section && !isCollapsed && (
+                <p className="px-2 pb-1.5 text-[13px] text-on-surface-variant">{group.section}</p>
               )}
               <ul className="space-y-0.5">
-                {group.items.map((item, iIdx) => {
-                  const Icon = item.icon;
-                  const isDisabled = !item.href && !item.action;
-
-                  if (item.subItems) {
-                    if (isCollapsed) {
-                      return item.subItems.map((sub, sIdx) => {
-                        const isSubActive = pathname === sub.href;
-                        const SubIcon = sub.icon;
-                        return (
-                          <li key={`sub-col-${sIdx}`}>
-                            <Link href={sub.href}>
-                              <div 
-                                title={sub.name}
-                                className={`flex items-center justify-center py-2.5 rounded-xl text-sm font-medium transition-all duration-150 ${
-                                  isSubActive 
-                                    ? "active-primary" 
-                                    : "text-on-surface-variant hover-surface"
-                                }`}
-                              >
-                                <SubIcon size={17} className="flex-shrink-0" />
-                              </div>
-                            </Link>
-                          </li>
-                        );
-                      });
-                    }
-
-                    return (
-                      <li key={iIdx} className="space-y-0.5">
-                        <button 
-                          onClick={() => setIsMyReposOpen(!isMyReposOpen)}
-                          className="w-full flex items-center px-3 py-2 rounded-xl text-sm font-medium transition-colors hover-surface text-on-surface-variant"
-                        >
-                          <Icon size={17} className="flex-shrink-0" />
-                          <span className="ml-3 truncate">{item.name}</span>
-                          <span className="ml-auto opacity-60">
-                            {isMyReposOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-                          </span>
-                        </button>
-                        
-                        {isMyReposOpen && (
-                          <ul className="pl-4 space-y-0.5 border-l ml-5" style={{ borderColor: "var(--outline-variant)" }}>
-                            {item.subItems.map((sub, sIdx) => {
-                              const isSubActive = pathname === sub.href;
-                              const SubIcon = sub.icon;
-                              return (
-                                <li key={sIdx}>
-                                  <Link href={sub.href}>
-                                    <div className={`flex items-center px-3 py-1.5 rounded-xl text-xs font-semibold transition-all duration-150 ${
-                                      isSubActive 
-                                        ? "active-primary" 
-                                        : "text-on-surface-variant hover-surface"
-                                    }`}>
-                                      <SubIcon size={13} className="flex-shrink-0" />
-                                      <span className="ml-2.5 truncate">{sub.name}</span>
-                                    </div>
-                                  </Link>
-                                </li>
-                              );
-                            })}
-                          </ul>
-                        )}
-                      </li>
-                    );
-                  }
-
-                  if (isDisabled) {
-                    return (
-                      <li key={iIdx}>
-                        <div 
-                          title="Select a workspace repository to access analysis context."
-                          className={`flex items-center ${isCollapsed ? "justify-center px-0" : "px-3"} py-2 rounded-xl text-sm font-medium opacity-35 cursor-not-allowed text-on-surface-variant`}
-                        >
-                          <Icon size={17} className="flex-shrink-0" />
-                          {!isCollapsed && <span className="ml-3 truncate">{item.name}</span>}
-                        </div>
-                      </li>
-                    );
-                  }
-
-                  const isActive = !item.external && item.href && pathname === item.href;
-                  return (
-                    <li key={iIdx}>
-                      {item.action ? (
-                        <button
-                          onClick={() => {
-                            if (item.action === "generate-readme") {
-                              setIsReadmeModalOpen(true);
-                            } else if (item.action === "cmd-k") {
-                              setIsSearchModalOpen(true);
-                            }
-                          }}
-                          className={`w-full flex items-center ${isCollapsed ? "justify-center px-0" : "px-3"} py-2 rounded-xl text-sm font-medium transition-colors hover-surface text-on-surface-variant`}
-                        >
-                          <Icon size={17} className="flex-shrink-0" />
-                          {!isCollapsed && <span className="ml-3 truncate">{item.name}</span>}
-                          {!isCollapsed && item.action === "cmd-k" && (
-                            <span
-                              style={{
-                                marginLeft: "auto",
-                                fontSize: 8,
-                                fontWeight: 800,
-                                letterSpacing: "0.08em",
-                                padding: "1px 5px",
-                                borderRadius: 4,
-                                background: "rgba(255,255,255,0.06)",
-                                border: "1px solid rgba(255,255,255,0.1)",
-                                color: "var(--on-surface-variant)",
-                                opacity: 0.8,
-                              }}
-                            >
-                              ⌘K
-                            </span>
-                          )}
-                          {!isCollapsed && item.action === "generate-readme" && (
-                            <span
-                              style={{
-                                marginLeft: "auto",
-                                fontSize: 8,
-                                fontWeight: 800,
-                                letterSpacing: "0.08em",
-                                padding: "1px 5px",
-                                borderRadius: 4,
-                                background: "rgba(99,102,241,0.12)",
-                                color: "#818cf8",
-                                border: "1px solid rgba(99,102,241,0.25)",
-                                textTransform: "uppercase",
-                              }}
-                            >
-                              AI
-                            </span>
-                          )}
-                        </button>
-                      ) : (
-                        <Link href={item.href || "#"}>
-                          <div className={`flex items-center ${isCollapsed ? "justify-center px-0" : "px-3"} py-2 rounded-xl text-sm font-medium transition-all duration-150 ${
-                            isActive 
-                              ? "active-primary" 
-                              : "text-on-surface-variant hover-surface"
-                          }`}>
-                            <Icon size={17} className="flex-shrink-0" />
-                            {!isCollapsed && (
-                              <>
-                                <span className="ml-3 truncate">{item.name}</span>
-                                {isActive && (
-                                  <div className="ml-auto w-1.5 h-1.5 rounded-full bg-primary-color" />
-                                )}
-                              </>
-                            )}
-                          </div>
-                        </Link>
-                      )}
-                    </li>
-                  );
-                })}
+                {group.items.map((item) => <li key={item.name}>{renderItem(item)}</li>)}
               </ul>
             </div>
-          ))}
-        </nav>
-      </div>
+          )
+        ))}
+      </nav>
 
       {/* User Profile Footer */}
-      <div className="relative border-t border-outline-variant p-3 shrink-0">
+      <div className="relative p-3 shrink-0">
         <button
           onClick={() => setIsProfileMenuOpen(!isProfileMenuOpen)}
-          className={`flex items-center w-full ${isCollapsed ? "justify-center" : "justify-between"} p-2 rounded-xl hover-surface transition-colors`}
+          className={`flex items-center w-full ${isCollapsed ? "justify-center" : "justify-between"} p-2 rounded-lg cursor-pointer hover-surface transition-colors`}
         >
           <div className="flex items-center gap-3">
             {user?.avatar_url ? (
               <img src={user.avatar_url} alt="" className="w-8 h-8 rounded-full object-cover shrink-0" />
             ) : (
-              <div className="w-8 h-8 rounded-full bg-gradient-to-r from-[#4a50c5] to-[#00b08a] flex items-center justify-center text-on-primary font-bold text-sm shrink-0">
+              <div className="w-8 h-8 rounded-full bg-gradient-to-r from-[#3a57bb] to-[#007d73] flex items-center justify-center text-white font-bold text-sm shrink-0">
                 {(user?.name || user?.email || "U")[0].toUpperCase()}
               </div>
             )}
@@ -553,6 +433,8 @@ export default function RepoSidebar({ repoId }: RepoSidebarProps) {
           </>
         )}
       </div>
+
+    </aside>
 
       {/* Settings Modal */}
       {isSettingsModalOpen && (
@@ -710,7 +592,7 @@ export default function RepoSidebar({ repoId }: RepoSidebarProps) {
                     </div>
 
                     <div className="space-y-1">
-                      <p className="text-xs font-bold tracking-wider text-on-surface-variant uppercase">Events</p>
+                      <p className="text-sm text-on-surface-variant">Events</p>
                       <div className="space-y-3 mt-3">
                         <NotificationToggle
                           label="Push events"
@@ -740,7 +622,7 @@ export default function RepoSidebar({ repoId }: RepoSidebarProps) {
                     </div>
 
                     <div className="space-y-1">
-                      <p className="text-xs font-bold tracking-wider text-on-surface-variant uppercase mt-6">Channels</p>
+                      <p className="text-sm text-on-surface-variant mt-6">Channels</p>
                       <div className="space-y-3 mt-3">
                         <NotificationToggle
                           label="In-app"
@@ -758,7 +640,7 @@ export default function RepoSidebar({ repoId }: RepoSidebarProps) {
                     </div>
 
                     <div className="space-y-1">
-                      <p className="text-xs font-bold tracking-wider text-on-surface-variant uppercase mt-6">Toast Position</p>
+                      <p className="text-sm text-on-surface-variant mt-6">Toast Position</p>
                       <p className="text-xs text-on-surface-variant mt-1 mb-3">Choose where toast notifications appear on screen</p>
                       <div className="grid grid-cols-3 gap-2">
                         {(["top-left","top-center","top-right","bottom-left","bottom-center","bottom-right"] as const).map((pos) => (
@@ -993,11 +875,11 @@ export default function RepoSidebar({ repoId }: RepoSidebarProps) {
                     <div className="p-5 rounded-2xl border border-outline-variant"
                       style={{ background: "color-mix(in srgb, var(--on-surface) 3%, transparent)" }}
                     >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                          <GitBranch size={18} style={{ color: "var(--primary)" }} />
-                          <div>
-                            <p className="text-sm font-bold text-on-surface">Linked Account</p>
+                      <div className="flex flex-wrap items-center justify-between gap-4">
+                        <div className="flex min-w-0 flex-[1_1_220px] items-start gap-3">
+                          <GitBranch size={18} className="mt-0.5 shrink-0" style={{ color: "var(--primary)" }} />
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold text-on-surface">Linked account</p>
                             <p className="text-xs text-on-surface-variant">
                               {user?.github_username
                                 ? `Connected as @${user.github_username}`
@@ -1006,7 +888,7 @@ export default function RepoSidebar({ repoId }: RepoSidebarProps) {
                             </p>
                           </div>
                         </div>
-                        <div className="flex gap-2">
+                        <div className="flex shrink-0 gap-2">
                           {user?.github_username ? (
                             <button
                               onClick={async () => {
@@ -1037,10 +919,9 @@ export default function RepoSidebar({ repoId }: RepoSidebarProps) {
                                 }
                               }}
                               disabled={linkLoading}
-                              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-xl transition-all"
-                              style={{ background: "linear-gradient(135deg, #4a50c5, #00b08a)", color: "white" }}
+                              className="btn-brand inline-flex items-center gap-2 whitespace-nowrap px-4 py-2 text-xs font-bold rounded-xl"
                             >
-                              {linkLoading ? "Redirecting..." : "Link GitHub Account"}
+                              {linkLoading ? "Redirecting..." : "Link GitHub account"}
                             </button>
                           )}
                         </div>
@@ -1051,9 +932,9 @@ export default function RepoSidebar({ repoId }: RepoSidebarProps) {
                     <div className="p-5 rounded-2xl border border-outline-variant"
                       style={{ background: "color-mix(in srgb, var(--on-surface) 3%, transparent)" }}
                     >
-                      <div className="flex items-center gap-3 mb-4">
-                        <GitBranch size={18} style={{ color: "var(--primary)" }} />
-                        <div>
+                      <div className="flex items-start gap-3 mb-4">
+                        <GitBranch size={18} className="mt-0.5 shrink-0" style={{ color: "var(--primary)" }} />
+                        <div className="min-w-0">
                           <p className="text-sm font-bold text-on-surface">GitHub App</p>
                           <p className="text-xs text-on-surface-variant">Install the GitHub App on your repositories for auto-discovery and webhook events</p>
                         </div>
@@ -1065,7 +946,7 @@ export default function RepoSidebar({ repoId }: RepoSidebarProps) {
                         </div>
                       ) : githubConnected ? (
                         <div className="p-4 rounded-xl border border-outline-variant bg-surface-low flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-full bg-gradient-to-r from-[#4a50c5] to-[#00b08a] flex items-center justify-center shrink-0">
+                          <div className="w-10 h-10 rounded-full bg-gradient-to-r from-[#3a57bb] to-[#007d73] flex items-center justify-center shrink-0">
                             <CheckCircle size={20} className="text-white" />
                           </div>
                           <div className="flex-1">
@@ -1083,11 +964,7 @@ export default function RepoSidebar({ repoId }: RepoSidebarProps) {
                           href="https://github.com/apps/repohawk/installations/new"
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold rounded-xl transition-all cursor-pointer"
-                          style={{
-                            background: "linear-gradient(135deg, #4a50c5, #00b08a)",
-                            color: "white",
-                          }}
+                          className="btn-brand inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold rounded-xl cursor-pointer"
                         >
                           <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></svg>
                           Install App
@@ -1227,7 +1104,7 @@ export default function RepoSidebar({ repoId }: RepoSidebarProps) {
         />
       )}
 
-    </aside>
+    </>
   );
 }
 

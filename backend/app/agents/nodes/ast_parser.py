@@ -63,7 +63,8 @@ SECRET_FILES = {
     "secrets.yaml", "secrets.yml", "service-account.json",
 }
 
-SECRET_EXTENSIONS = (".pem", ".key", ".p12", ".pfx", ".keystore", ".jks")
+SECRET_EXTENSIONS = (".pem", ".key", ".p12", ".pfx", ".keystore", ".jks",
+                     ".env", ".tfvars", ".tfstate")  # "prod.env" is as live as ".env"
 
 # Binary/image extensions to skip (LLM cannot read these)
 BINARY_EXTENSIONS = {

@@ -153,8 +153,8 @@ export default function ReadmeGeneratorModal({
             <div
               className="w-9 h-9 rounded-xl flex items-center justify-center"
               style={{
-                background: "color-mix(in srgb, #6366f1 15%, transparent)",
-                color: "#818cf8",
+                background: "color-mix(in srgb, var(--primary) 15%, transparent)",
+                color: "var(--primary)",
               }}
             >
               <FileText size={18} />
@@ -174,9 +174,9 @@ export default function ReadmeGeneratorModal({
               <div
                 className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold animate-pulse"
                 style={{
-                  background: "color-mix(in srgb, #6366f1 12%, transparent)",
-                  color: "#818cf8",
-                  border: "1px solid rgba(99,102,241,0.3)",
+                  background: "color-mix(in srgb, var(--primary) 12%, transparent)",
+                  color: "var(--primary)",
+                  border: "1px solid color-mix(in srgb, var(--primary) 30%, transparent)",
                 }}
               >
                 <Sparkles size={11} />
@@ -260,11 +260,7 @@ export default function ReadmeGeneratorModal({
               <button
                 onClick={handleDownload}
                 disabled={!content || phase === "generating"}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all disabled:opacity-40"
-                style={{
-                  background: "linear-gradient(135deg, #4a50c5, #00b08a)",
-                  color: "white",
-                }}
+                className="btn-brand flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-40"
               >
                 <Download size={12} />
                 Download .md
@@ -294,8 +290,7 @@ export default function ReadmeGeneratorModal({
               </div>
               <button
                 onClick={startGeneration}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-xl font-semibold text-white transition-all"
-                style={{ background: "linear-gradient(135deg, #4a50c5, #00b08a)" }}
+                className="btn-brand flex items-center gap-2 px-5 py-2.5 rounded-xl font-semibold"
               >
                 <RefreshCw size={14} />
                 Try Again
@@ -306,7 +301,7 @@ export default function ReadmeGeneratorModal({
           {/* Loading / streaming state with no content yet */}
           {phase === "generating" && !content && (
             <div className="flex flex-col items-center justify-center h-48 gap-3">
-              <Loader2 size={28} className="animate-spin" style={{ color: "#818cf8" }} />
+              <Loader2 size={28} className="animate-spin" style={{ color: "var(--primary)" }} />
               <p className="text-sm text-on-surface-variant">
                 Analyzing your codebase and generating README…
               </p>
@@ -350,7 +345,7 @@ export default function ReadmeGeneratorModal({
                     display: "inline-block",
                     width: 2,
                     height: "1em",
-                    background: "#818cf8",
+                    background: "var(--primary)",
                     marginLeft: 2,
                     borderRadius: 1,
                     animation: "blink 0.8s ease-in-out infinite",
@@ -446,12 +441,12 @@ function ReadmeMarkdown({ content }: { content: string }) {
           );
         },
         blockquote: ({ children }) => (
-          <blockquote style={{ borderLeft: "3px solid #6366f1", paddingLeft: 12, margin: "10px 0", color: "var(--on-surface-variant)", fontStyle: "italic" }}>
+          <blockquote style={{ borderLeft: "3px solid var(--primary)", paddingLeft: 12, margin: "10px 0", color: "var(--on-surface-variant)", fontStyle: "italic" }}>
             {children}
           </blockquote>
         ),
         a: ({ children, href }) => (
-          <a href={href} target="_blank" rel="noopener noreferrer" style={{ color: "#818cf8", textDecoration: "none" }}>
+          <a href={href} target="_blank" rel="noopener noreferrer" style={{ color: "var(--primary)", textDecoration: "none" }}>
             {children}
           </a>
         ),

@@ -21,7 +21,7 @@ export default function NotificationToggle({ label, desc, value, onChange }: Pro
         className="relative w-9 h-5 rounded-full shrink-0 transition-all duration-200 cursor-pointer"
         style={{
           background: value
-            ? "linear-gradient(135deg, #4a50c5, #00b08a)"
+            ? "linear-gradient(135deg, #3a57bb, #007d73)"
             : "color-mix(in srgb, var(--on-surface) 15%, transparent)",
         }}
       >

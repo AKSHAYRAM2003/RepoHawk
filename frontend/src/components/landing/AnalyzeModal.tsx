@@ -82,13 +82,9 @@ export default function AnalyzeModal({ isOpen = true, onClose, inline = false }:
   }, [isOpen, inline]);
 
   useEffect(() => {
-    if (inline) return;
-    if (animState !== "closed") {
-      document.body.style.overflow = "hidden";
-    } else {
-      document.body.style.overflow = "auto";
-    }
-    return () => { document.body.style.overflow = "auto"; };
+    if (inline || animState === "closed") return;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = ""; };
   }, [animState, inline]);
 
   const handleFile = useCallback((file: File) => {
@@ -523,24 +519,17 @@ export default function AnalyzeModal({ isOpen = true, onClose, inline = false }:
           <button
             type="submit"
             disabled={!canSubmit}
+            className={canSubmit ? "btn-brand" : undefined}
             style={{
               display: "flex", alignItems: "center", justifyContent: "center",
               gap: 8, width: "100%", height: 56, borderRadius: 999,
               border: "1px solid rgba(255,255,255,0.2)",
               fontSize: 16, fontWeight: 700, cursor: canSubmit ? "pointer" : "not-allowed",
-              color: canSubmit ? "white" : (isDark ? "rgba(255,255,255,0.5)" : "rgba(0,0,0,0.4)"),
-              background: canSubmit
-                ? "linear-gradient(to bottom, #4a50c5, #00b08a)"
-                : isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)",
-              opacity: canSubmit ? 1 : 1,
-              boxShadow: canSubmit ? "0 8px 24px rgba(74,80,197,0.3), inset 0 2px 1px rgba(255,255,255,0.4), inset 0 -2px 2px rgba(0,0,0,0.2)" : "none",
-              transform: "translateY(0) scale(1)",
-              transition: "all 200ms ease",
+              ...(!canSubmit && {
+                color: isDark ? "rgba(255,255,255,0.5)" : "rgba(0,0,0,0.4)",
+                background: isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)",
+              }),
             }}
-            onMouseEnter={e => { if (canSubmit) e.currentTarget.style.transform = "translateY(-2px)"; }}
-            onMouseLeave={e => { e.currentTarget.style.transform = "translateY(0)"; }}
-            onMouseDown={e => { if (canSubmit) e.currentTarget.style.transform = "scale(0.98)"; }}
-            onMouseUp={e => { if (canSubmit) e.currentTarget.style.transform = "translateY(-2px)"; }}
           >
             <span>
               {isLimitReached

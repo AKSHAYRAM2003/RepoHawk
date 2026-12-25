@@ -101,6 +101,27 @@ chat_message_limiter = RateLimiter(
     message="Too many messages. Please wait a minute and try again.",
 )
 
+scout_limiter = RateLimiter(
+    limit=10,
+    window_seconds=3600,
+    scope="scout_run",
+    message="Too many Scout tasks. Please try again later.",
+)
+
+blind_spot_limiter = RateLimiter(
+    limit=20,
+    window_seconds=3600,
+    scope="blind_spot_question",
+    message="Too many questions for now. Please try again later.",
+)
+
+backpack_limiter = RateLimiter(
+    limit=30,
+    window_seconds=3600,
+    scope="backpack",
+    message="Too many packs for now. Please try again later.",
+)
+
 # Without a limit an attacker can try passwords as fast as the network allows;
 # bcrypt alone is not a rate limit. The login route buckets this by email.
 login_limiter = RateLimiter(

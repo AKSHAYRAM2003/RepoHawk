@@ -6,8 +6,6 @@ import {
   Background,
   MiniMap,
   useNodesState,
-  useEdgesState,
-  MarkerType,
   BackgroundVariant,
   Panel,
   useReactFlow,
@@ -22,8 +20,10 @@ import {
   RotateCcw, Info, Grid3x3, Download, Check,
 } from "lucide-react";
 import { toPng } from "html-to-image";
+import { useTheme } from "@/components/ThemeProvider";
 import AwsArchNode from "./AwsArchNode";
-import AwsFlowEdge from "./AwsFlowEdge";
+import AwsFlowEdge, { DEFAULT_RELATION_COLOUR, RELATION_COLOUR, type FlowEdgeData } from "./AwsFlowEdge";
+import { routeLinks, type Box } from "./edgeRouting";
 import MetadataPanel from "./MetadataPanel";
 import type { DiagramNode, DiagramEdge, ArchNodeData } from "@/hooks/useDiagram";
 
@@ -33,7 +33,7 @@ const edgeTypes = { awsEdge: AwsFlowEdge };
 const LAYER_CONFIG: Record<string, {
   label: string; borderColor: string; bgColor: string; accentColor: string; shortLabel: string;
 }> = {
-  "dev-tools":      { label: "Dev Tools",        shortLabel: "DEV", borderColor: "rgba(100,116,139,0.35)", bgColor: "rgba(30,41,59,0.2)",      accentColor: "#64748b" },
+  "dev-tools":      { label: "Dev Tools",        shortLabel: "DEV", borderColor: "rgba(100,116,139,0.35)", bgColor: "rgba(100,116,139,0.06)",      accentColor: "#64748b" },
   applications:     { label: "Applications",     shortLabel: "APP", borderColor: "rgba(245,158,11,0.4)",   bgColor: "rgba(245,158,11,0.05)",   accentColor: "#f59e0b" },
   "core-services":  { label: "Core Services",    shortLabel: "API", borderColor: "rgba(16,185,129,0.4)",   bgColor: "rgba(16,185,129,0.05)",   accentColor: "#10b981" },
   "business-logic": { label: "Business Logic",   shortLabel: "BIZ", borderColor: "rgba(99,102,241,0.4)",   bgColor: "rgba(99,102,241,0.05)",   accentColor: "#6366f1" },
@@ -49,12 +49,16 @@ const LAYER_ORDER = [
 // ── Layout constants ───────────────────────────────────────────────────────────
 const NODE_W        = 224;
 const NODE_H        = 112;
-const COL_GAP       = 100;  // horizontal space between columns — edge routing corridor
+const COL_GAP       = 96;  // horizontal space between columns — edge routing corridor
 const ROW_GAP       = 64;   // vertical space between nodes — edge routing lane
 const LAYER_PAD_X   = 24;
 const LAYER_PAD_TOP = 52;   // header height
 const LAYER_PAD_BOT = 28;
+const MAX_ROWS      = 6;    // a longer layer continues in a second column of the same box
 const CANVAS_TOP    = 20;   // all groups start at this y
+
+/** With more links than this, their names appear only for the box being looked at. */
+const LABELS_AT_REST = 10;
 
 // ── Build LANDSCAPE layout ─────────────────────────────────────────────────────
 //
@@ -80,22 +84,25 @@ function buildLayout(rawNodes: DiagramNode[], rawEdges: DiagramEdge[]) {
   const resultNodes: Node[] = [];
   let currentX = 16;
 
-  // ── Label placement support ────────────────────────────────────────────────
-  // nodePositions: absolute canvas {x,y} of each archNode (top-left corner)
-  // nodeCorridorX: centerX of the inter-column gap immediately after each node
-  const nodePositions = new Map<string, { x: number; y: number }>();
-  const nodeCorridorX = new Map<string, number>();
+  // Where each card sits, for routing the links between them.
+  const boxes: Box[] = [];
+  const rows: number[] = [];
 
   for (const layerName of orderedLayers) {
     const layerNodes = byLayer.get(layerName)!;
     const cfg = LAYER_CONFIG[layerName] ?? LAYER_CONFIG["core-services"];
 
+    const columns = Math.ceil(layerNodes.length / MAX_ROWS);
+    const perColumn = Math.ceil(layerNodes.length / columns);
+    const firstColumn = rows.length;
+    for (let c = 0; c < columns; c++) rows.push(Math.min(perColumn, layerNodes.length - c * perColumn));
+
     const layerH =
       LAYER_PAD_TOP +
-      layerNodes.length * NODE_H +
-      Math.max(0, layerNodes.length - 1) * ROW_GAP +
+      perColumn * NODE_H +
+      (perColumn - 1) * ROW_GAP +
       LAYER_PAD_BOT;
-    const layerW = LAYER_PAD_X * 2 + NODE_W;
+    const layerW = LAYER_PAD_X * 2 + columns * NODE_W + (columns - 1) * COL_GAP;
 
     // ── 1. Background group container (zIndex: 0) ──────────────────────────
     // Edges (zIndex:5) render ABOVE this, so lines appear to "pass through" it
@@ -141,15 +148,14 @@ function buildLayout(rawNodes: DiagramNode[], rawEdges: DiagramEdge[]) {
     //  making zIndex:20 lose to edges at zIndex:5. Without parentId, zIndex:20
     //  wins globally → cards appear ABOVE edges → lines hidden behind cards.
     //
-    // Center X of the gap/corridor immediately after this column — used for label placement
-    const nextCorridorX = currentX + layerW + COL_GAP / 2;
     layerNodes.forEach((n, i) => {
+      const column = Math.floor(i / perColumn);
+      const row = i % perColumn;
       const pos = {
-        x: currentX + LAYER_PAD_X,
-        y: CANVAS_TOP + LAYER_PAD_TOP + i * (NODE_H + ROW_GAP),
+        x: currentX + LAYER_PAD_X + column * (NODE_W + COL_GAP),
+        y: CANVAS_TOP + LAYER_PAD_TOP + row * (NODE_H + ROW_GAP),
       };
-      nodePositions.set(n.id, pos);
-      nodeCorridorX.set(n.id, nextCorridorX);
+      boxes.push({ id: n.id, column: firstColumn + column, row, ...pos });
       resultNodes.push({
         ...n,
         type: "archNode",
@@ -164,119 +170,17 @@ function buildLayout(rawNodes: DiagramNode[], rawEdges: DiagramEdge[]) {
     currentX += layerW + COL_GAP;
   }
 
-  // ── Label slot allocator ───────────────────────────────────────────────────
-  // Labels are placed in the inter-column corridor after the source node.
-  // claimLabelY() ensures each label in a corridor gets a unique Y slot so
-  // labels never overlap each other OR land on top of node cards.
-  const LABEL_SLOT_H = 30; // label height (≈18px) + 12px breathing room
-  const corridorSlots = new Map<number, number[]>(); // corrX → [used Y values]
+  // ── Edges (zIndex: 5): above the layer boxes (0), below the cards (20) ─────
+  const links = rawEdges.map((e, i) => ({ ...e, id: e.id ?? `e-${e.source}-${e.target}-${i}`, kind: e.relation ?? "control-flow" }));
+  const routes = boxes.length
+    ? routeLinks(links, { boxes, rows, boxWidth: NODE_W, boxHeight: NODE_H, rowGap: ROW_GAP })
+    : new Map();
 
-  function claimLabelY(corrX: number, desiredY: number): number {
-    if (!corridorSlots.has(corrX)) corridorSlots.set(corrX, []);
-    const slots = corridorSlots.get(corrX)!;
-    // Try desired Y first, then alternate above/below expanding outward
-    let y = desiredY;
-    let step = LABEL_SLOT_H;
-    let flip = 1;
-    for (let attempt = 0; attempt < 40; attempt++) {
-      if (slots.every((sy) => Math.abs(sy - y) >= LABEL_SLOT_H)) {
-        slots.push(y);
-        return y;
-      }
-      y = desiredY + flip * step;
-      flip = -flip;
-      if (flip === 1) step += LABEL_SLOT_H;
-    }
-    const fallback = desiredY + slots.length * LABEL_SLOT_H;
-    slots.push(fallback);
-    return fallback;
-  }
-
-  // ── Edges (zIndex: 5) ─────────────────────────────────────────────────────
-  // Above group containers (0) → visible passing through big boxes
-  // Below individual cards (20)  → hidden behind small cards
-  //
-  // MULTI-EDGE OFFSET: When multiple edges arrive at / leave from the same
-  // node handle, they would all share the exact same point and overlap.
-  // We fix this by spreading them across evenly-spaced lanes within the
-  // card height, passed as `sourceOffsetY` / `targetOffsetY` in data.
-  //
-  const incomingEdges  = new Map<string, number>();
-  const outgoingEdges  = new Map<string, number>();
-  const incomingTotal  = new Map<string, number>();
-  const outgoingTotal  = new Map<string, number>();
-
-  for (const e of rawEdges) {
-    incomingTotal.set(e.target, (incomingTotal.get(e.target) ?? 0) + 1);
-    outgoingTotal.set(e.source, (outgoingTotal.get(e.source) ?? 0) + 1);
-  }
-
-  const resultEdges: Edge[] = rawEdges.map((e, i) => {
-    const relation   = e.relation ?? "control-flow";
-    const isDataFlow = relation === "data-flow";
-    const isBuildDep = relation === "build-dep";
-    const color      = isDataFlow ? "#10b981" : isBuildDep ? "#64748b" : "#6366f1";
-
-    // ── Fan-out offsets: spread multiple edges per handle vertically ──────
-    const tTotal = incomingTotal.get(e.target) ?? 1;
-    const tIdx   = incomingEdges.get(e.target) ?? 0;
-    incomingEdges.set(e.target, tIdx + 1);
-
-    const sTotal = outgoingTotal.get(e.source) ?? 1;
-    const sIdx   = outgoingEdges.get(e.source) ?? 0;
-    outgoingEdges.set(e.source, sIdx + 1);
-
-    const laneH   = NODE_H - 40;  // 72px usable height within the card
-    const tOffset = tTotal <= 1 ? 0 : (tIdx / (tTotal - 1) - 0.5) * laneH;
-    const sOffset = sTotal <= 1 ? 0 : (sIdx / (sTotal - 1) - 0.5) * laneH;
-
-    // ── Label position: always in the corridor AFTER the source column ────
-    // This guarantees labels never land on node cards or other labels.
-    const edgeLabel = e.label as string | undefined;
-    let labelPos: { x: number; y: number } | undefined;
-    if (edgeLabel?.trim() && nodePositions.has(e.source) && nodePositions.has(e.target)) {
-      const sp    = nodePositions.get(e.source)!;
-      const tp    = nodePositions.get(e.target)!;
-      const corrX = nodeCorridorX.get(e.source);
-      if (corrX !== undefined) {
-        const srcHandleY = sp.y + NODE_H / 2 + sOffset;
-        const tgtHandleY = tp.y + NODE_H / 2 + tOffset;
-        const desiredY   = (srcHandleY + tgtHandleY) / 2;
-        const placedY    = claimLabelY(corrX, desiredY);
-        labelPos = { x: corrX, y: placedY };
-      }
-    }
-
-    return {
-      ...e,
-      id: e.id ?? `e-${e.source}-${e.target}-${i}`,
-      type: "awsEdge",
-      animated: false,
-      sourceHandle: "right",
-      targetHandle: "left",
-      markerEnd: {
-        type: MarkerType.ArrowClosed,
-        width: 14,
-        height: 14,
-        color,
-      },
-      data: {
-        relation,
-        animated: isDataFlow,
-        label: e.label,
-        sourceOffsetY: sOffset,
-        targetOffsetY: tOffset,
-        labelPos,           // explicit corridor position — avoids card overlap
-      },
-      label: e.label,
-      style: {
-        strokeWidth: isDataFlow ? 2.5 : 2,
-        stroke: color,
-        strokeDasharray: e.unverified ? "2 5" : isBuildDep ? "6 4" : undefined,
-        opacity: 1,
-      },
-      zIndex: 5,
-    };
+  const resultEdges: Edge[] = links.flatMap((link) => {
+    const route = routes.get(link.id);
+    if (!route) return [];
+    const data: FlowEdgeData = { relation: link.kind, route, text: link.label, unverified: link.unverified };
+    return [{ id: link.id, source: link.source, target: link.target, type: "awsEdge", sourceHandle: "right", targetHandle: "left", data, zIndex: 5 }];
   });
 
   return { nodes: resultNodes, edges: resultEdges };
@@ -297,7 +201,7 @@ function LayerLabelNode({ data }: any) {
           fontWeight: 800,
           letterSpacing: "0.12em",
           textTransform: "uppercase" as const,
-          color: accentColor,
+          color: `color-mix(in srgb, ${accentColor} 60%, var(--on-surface))`,
           flexShrink: 0,
         }}
       >
@@ -308,7 +212,7 @@ function LayerLabelNode({ data }: any) {
           fontSize: 10,
           fontWeight: 700,
           letterSpacing: "0.05em",
-          color: accentColor,
+          color: `color-mix(in srgb, ${accentColor} 60%, var(--on-surface))`,
           opacity: 0.9,
           textTransform: "uppercase" as const,
         }}
@@ -319,9 +223,9 @@ function LayerLabelNode({ data }: any) {
         style={{
           fontSize: 9,
           fontWeight: 600,
-          color: "rgba(255,255,255,0.4)",
-          background: "rgba(255,255,255,0.06)",
-          border: "1px solid rgba(255,255,255,0.08)",
+          color: "color-mix(in srgb, var(--on-surface) 40%, transparent)",
+          background: "color-mix(in srgb, var(--on-surface) 6%, transparent)",
+          border: "1px solid color-mix(in srgb, var(--on-surface) 8%, transparent)",
           borderRadius: 5,
           padding: "0 5px",
           lineHeight: 1.6,
@@ -347,14 +251,14 @@ const LEGEND_NODES = [
 ];
 
 const LEGEND_EDGES = [
-  { color: "#10b981", dash: false, label: "Data Flow" },
-  { color: "#6366f1", dash: false, label: "Control Flow" },
-  { color: "#64748b", dash: true,  label: "Build Dep" },
-  { color: "#6366f1", dash: true,  label: "Unverified (dotted)" },
+  { color: RELATION_COLOUR["data-flow"], dash: false, label: "Uses" },
+  { color: RELATION_COLOUR["build-dep"], dash: false, label: "Imports" },
+  { color: DEFAULT_RELATION_COLOUR, dash: false, label: "Calls" },
+  { color: DEFAULT_RELATION_COLOUR, dash: true, label: "Not verified" },
 ];
 
 function DiagramLegend() {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   return (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", fontFamily: "system-ui, -apple-system, sans-serif" }}>
       <button
@@ -363,10 +267,10 @@ function DiagramLegend() {
         style={{
           display: "flex", alignItems: "center", gap: 6,
           padding: "5px 10px",
-          background: "rgba(10,11,20,0.94)",
-          border: "1px solid rgba(255,255,255,0.1)",
+          background: "var(--surface-container-lowest)",
+          border: "1px solid color-mix(in srgb, var(--on-surface) 10%, transparent)",
           borderRadius: open ? "9px 9px 0 0" : "9px",
-          color: "#94a3b8", fontSize: 10, fontWeight: 700,
+          color: "var(--on-surface-variant)", fontSize: 10, fontWeight: 700,
           letterSpacing: "0.08em", cursor: "pointer",
           backdropFilter: "blur(12px)", textTransform: "uppercase",
         }}
@@ -383,15 +287,15 @@ function DiagramLegend() {
             exit={{ opacity: 0, y: 4, scaleY: 0.95 }}
             transition={{ duration: 0.12 }}
             style={{
-              background: "rgba(10,11,20,0.96)", border: "1px solid rgba(255,255,255,0.1)",
+              background: "var(--surface-container-lowest)", border: "1px solid color-mix(in srgb, var(--on-surface) 10%, transparent)",
               borderTop: "none", borderRadius: "0 9px 9px 9px",
               padding: "12px 14px", backdropFilter: "blur(14px)",
               display: "flex", gap: 16,
-              boxShadow: "0 8px 32px rgba(0,0,0,0.6)",
+              boxShadow: "0 8px 32px rgba(0,0,0,0.12)",
             }}
           >
             <div>
-              <p style={{ fontSize: 8, fontWeight: 800, letterSpacing: "0.1em", color: "#475569", textTransform: "uppercase", marginBottom: 7 }}>
+              <p style={{ fontSize: 8, fontWeight: 800, letterSpacing: "0.1em", color: "var(--on-surface-variant)", textTransform: "uppercase", marginBottom: 7 }}>
                 Component Types
               </p>
               <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
@@ -400,24 +304,24 @@ function DiagramLegend() {
                     <div style={{ width: 20, height: 20, borderRadius: 6, background: `${item.color}18`, border: `1px solid ${item.color}40`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 10, color: item.color, flexShrink: 0 }}>
                       {item.icon}
                     </div>
-                    <span style={{ fontSize: 10, color: "#94a3b8", fontWeight: 500, whiteSpace: "nowrap" }}>{item.label}</span>
+                    <span style={{ fontSize: 10, color: "var(--on-surface-variant)", fontWeight: 500, whiteSpace: "nowrap" }}>{item.label}</span>
                   </div>
                 ))}
               </div>
             </div>
-            <div style={{ width: 1, background: "rgba(255,255,255,0.06)", alignSelf: "stretch" }} />
+            <div style={{ width: 1, background: "color-mix(in srgb, var(--on-surface) 6%, transparent)", alignSelf: "stretch" }} />
             <div>
-              <p style={{ fontSize: 8, fontWeight: 800, letterSpacing: "0.1em", color: "#475569", textTransform: "uppercase", marginBottom: 7 }}>
+              <p style={{ fontSize: 8, fontWeight: 800, letterSpacing: "0.1em", color: "var(--on-surface-variant)", textTransform: "uppercase", marginBottom: 7 }}>
                 Connection Types
               </p>
               <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
                 {LEGEND_EDGES.map((et) => (
                   <div key={et.label} style={{ display: "flex", alignItems: "center", gap: 8 }}>
                     <svg width="28" height="10" viewBox="0 0 28 10" style={{ flexShrink: 0 }}>
-                      <line x1="0" y1="5" x2="20" y2="5" stroke={et.color} strokeWidth="2" strokeDasharray={et.dash ? "5 3" : undefined} />
+                      <line x1="0" y1="5" x2="20" y2="5" stroke={et.color} strokeWidth="2" strokeDasharray={et.dash ? "2 4" : undefined} strokeLinecap="round" />
                       <polygon points="20,2 28,5 20,8" fill={et.color} />
                     </svg>
-                    <span style={{ fontSize: 10, color: "#94a3b8", fontWeight: 500, whiteSpace: "nowrap" }}>{et.label}</span>
+                    <span style={{ fontSize: 10, color: "var(--on-surface-variant)", fontWeight: 500, whiteSpace: "nowrap" }}>{et.label}</span>
                   </div>
                 ))}
               </div>
@@ -457,7 +361,7 @@ function DiagramControls({
 
   const btn: React.CSSProperties = {
     width: 32, height: 32, display: "flex", alignItems: "center", justifyContent: "center",
-    background: "transparent", border: "none", color: "#94a3b8", cursor: "pointer",
+    background: "transparent", border: "none", color: "var(--on-surface-variant)", cursor: "pointer",
     borderRadius: 7, transition: "background 0.15s, color 0.15s",
   };
 
@@ -469,15 +373,15 @@ function DiagramControls({
   ];
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 2, background: "rgba(10,11,20,0.92)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 10, padding: 4, backdropFilter: "blur(12px)", boxShadow: "0 4px 20px rgba(0,0,0,0.5)" }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 2, background: "var(--surface-container-lowest)", border: "1px solid color-mix(in srgb, var(--on-surface) 10%, transparent)", borderRadius: 10, padding: 4, backdropFilter: "blur(12px)", boxShadow: "0 4px 20px rgba(0,0,0,0.5)" }}>
       {controls.map((c, i) => (
         <button key={i} title={c.title} style={btn} onClick={c.action}
-          onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(255,255,255,0.1)"; e.currentTarget.style.color = "white"; }}
-          onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = "rgba(255,255,255,0.6)"; }}
+          onMouseEnter={(e) => { e.currentTarget.style.background = "color-mix(in srgb, var(--on-surface) 10%, transparent)"; e.currentTarget.style.color = "var(--on-surface)"; }}
+          onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = "color-mix(in srgb, var(--on-surface) 60%, transparent)"; }}
         >{c.icon}</button>
       ))}
       {/* Divider */}
-      <div style={{ height: 1, background: "rgba(255,255,255,0.06)", margin: "2px 4px" }} />
+      <div style={{ height: 1, background: "color-mix(in srgb, var(--on-surface) 6%, transparent)", margin: "2px 4px" }} />
       {/* Export PNG */}
       <button
         title={exported ? "Exported!" : isExporting ? "Exporting…" : "Export as PNG"}
@@ -488,8 +392,8 @@ function DiagramControls({
           color: exported ? "#10b981" : isExporting ? "#6366f1" : "#94a3b8",
           opacity: isExporting ? 0.7 : 1,
         }}
-        onMouseEnter={(e) => { if (!isExporting) { e.currentTarget.style.background = "rgba(255,255,255,0.1)"; e.currentTarget.style.color = exported ? "#10b981" : "white"; } }}
-        onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = exported ? "#10b981" : isExporting ? "#6366f1" : "rgba(255,255,255,0.6)"; }}
+        onMouseEnter={(e) => { if (!isExporting) { e.currentTarget.style.background = "color-mix(in srgb, var(--on-surface) 10%, transparent)"; e.currentTarget.style.color = exported ? "#10b981" : "var(--on-surface)"; } }}
+        onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = exported ? "#10b981" : isExporting ? "#6366f1" : "color-mix(in srgb, var(--on-surface) 60%, transparent)"; }}
       >
         {exported ? <Check size={13} /> : isExporting
           ? <div style={{ width: 13, height: 13, border: "2px solid #6366f1", borderTopColor: "transparent", borderRadius: "50%", animation: "spin 0.7s linear infinite" }} />
@@ -503,15 +407,15 @@ function DiagramControls({
 function DiagramSearch({ query, onChange, onClear }: { query: string; onChange: (v: string) => void; onClear: () => void }) {
   return (
     <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
-      <Search size={11} style={{ position: "absolute", left: 9, color: "#475569", pointerEvents: "none" }} />
+      <Search size={11} style={{ position: "absolute", left: 9, color: "var(--on-surface-variant)", pointerEvents: "none" }} />
       <input
         value={query} onChange={(e) => onChange(e.target.value)} placeholder="Search components…"
-        style={{ paddingLeft: 26, paddingRight: query ? 28 : 10, paddingTop: 6, paddingBottom: 6, fontSize: 11, fontWeight: 500, background: "rgba(10,11,20,0.92)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 8, color: "#e2e8f0", outline: "none", width: 180, backdropFilter: "blur(12px)" }}
+        style={{ paddingLeft: 26, paddingRight: query ? 28 : 10, paddingTop: 6, paddingBottom: 6, fontSize: 11, fontWeight: 500, background: "var(--surface-container-lowest)", border: "1px solid color-mix(in srgb, var(--on-surface) 10%, transparent)", borderRadius: 8, color: "var(--on-surface)", outline: "none", width: 180, backdropFilter: "blur(12px)" }}
         onFocus={(e) => (e.target.style.borderColor = "rgba(99,102,241,0.6)")}
-        onBlur={(e)  => (e.target.style.borderColor = "rgba(255,255,255,0.1)")}
+        onBlur={(e)  => (e.target.style.borderColor = "color-mix(in srgb, var(--on-surface) 10%, transparent)")}
       />
       {query && (
-        <button onClick={onClear} style={{ position: "absolute", right: 7, background: "none", border: "none", cursor: "pointer", color: "#475569", display: "flex", alignItems: "center" }}>
+        <button onClick={onClear} style={{ position: "absolute", right: 7, background: "none", border: "none", cursor: "pointer", color: "var(--on-surface-variant)", display: "flex", alignItems: "center" }}>
           <X size={10} />
         </button>
       )}
@@ -520,7 +424,9 @@ function DiagramSearch({ query, onChange, onClear }: { query: string; onChange: 
 }
 
 // ── Inner canvas ──────────────────────────────────────────────────────────────
-function DiagramInner({ rawNodes, rawEdges, containerRef, repoName }: {
+function DiagramInner({ rawNodes, rawEdges, containerRef, repoName, highlightIds, boxColours }: {
+  highlightIds?: string[];
+  boxColours?: Record<string, string>;
   rawNodes: DiagramNode[];
   rawEdges: DiagramEdge[];
   containerRef: React.RefObject<HTMLDivElement | null>;
@@ -532,7 +438,10 @@ function DiagramInner({ rawNodes, rawEdges, containerRef, repoName }: {
   const [isExporting, setIsExporting] = useState(false);
   const [exported, setExported] = useState(false);
   const reactFlowWrapperRef = useRef<HTMLDivElement>(null);
+  // The box under the pointer: its links stand out and the rest step back.
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
   const { fitView } = useReactFlow();
+  const { resolvedTheme } = useTheme();
 
   // ── PNG Export ─────────────────────────────────────────────────────────────
   const handleExport = useCallback(async () => {
@@ -551,7 +460,7 @@ function DiagramInner({ rawNodes, rawEdges, containerRef, repoName }: {
       //  is blocked by CORS; skipping fonts avoids this entirely since the
       //  browser has already downloaded and rendered the fonts anyway)
       const dataUrl = await toPng(el, {
-        backgroundColor: "#080a12",
+        backgroundColor: getComputedStyle(el).getPropertyValue("--surface-container-low").trim(),
         pixelRatio: 4,
         skipFonts: true,
         cacheBust: true,
@@ -594,14 +503,16 @@ function DiagramInner({ rawNodes, rawEdges, containerRef, repoName }: {
       const searchDim = q && !(label.toLowerCase().includes(q) || desc.toLowerCase().includes(q));
 
       // Highlight glow: pulse ring on the QA-referenced node
-      const isHighlighted = n.id === highlightedNodeId;
+      const isHighlighted = n.id === highlightedNodeId || !!highlightIds?.includes(n.id);
       const highlightStyle = isHighlighted
         ? {
             boxShadow: "0 0 0 3px #6366f1, 0 0 24px 6px rgba(99,102,241,0.5)",
             borderRadius: 14,
             transition: "box-shadow 0.3s ease",
           }
-        : {};
+        : boxColours?.[n.id]
+          ? { boxShadow: `0 0 0 3px ${boxColours[n.id]}`, borderRadius: 14, transition: "box-shadow 0.3s ease" }
+          : {};
 
       return {
         ...n,
@@ -612,10 +523,18 @@ function DiagramInner({ rawNodes, rawEdges, containerRef, repoName }: {
         },
       };
     });
-  }, [layoutedNodes, searchQuery, highlightedNodeId]);
+  }, [layoutedNodes, searchQuery, highlightedNodeId, highlightIds, boxColours]);
 
   const [nodesState, setNodesState, onNodesChange] = useNodesState(displayNodes);
-  const [edgesState, , onEdgesChange] = useEdgesState(layoutedEdges);
+  const focusId = hoveredId ?? selectedNode?.id ?? highlightedNodeId;
+  const displayEdges = useMemo(() => {
+    const few = layoutedEdges.length <= LABELS_AT_REST;
+    const linked = layoutedEdges.some((e) => e.source === focusId || e.target === focusId);
+    return layoutedEdges.map((e) => {
+      const on = e.source === focusId || e.target === focusId;
+      return { ...e, zIndex: on ? 6 : 5, data: { ...e.data, focus: linked ? (on ? "on" : "off") : undefined, showText: few || on } };
+    });
+  }, [layoutedEdges, focusId]);
 
   // Sync nodesState whenever displayNodes changes (search filter or highlight glow)
   useEffect(() => {
@@ -627,11 +546,22 @@ function DiagramInner({ rawNodes, rawEdges, containerRef, repoName }: {
       const nd = { id: node.id, data: node.data as ArchNodeData };
       setSelectedNode(nd);
       // Notify PropertiesPanel in the right sidebar
+      const labelOf = (id: string) => rawNodes.find((n) => n.id === id)?.data.label ?? id;
+      const connections = rawEdges
+        .filter((e) => e.source === node.id || e.target === node.id)
+        .map((e) => ({
+          outgoing: e.source === node.id,
+          verb: e.label ?? "connects to",
+          other: labelOf(e.source === node.id ? e.target : e.source),
+          proof: e.evidence?.[0],
+          unverified: !!e.unverified,
+          colour: RELATION_COLOUR[e.relation ?? ""] ?? DEFAULT_RELATION_COLOUR,
+        }));
       window.dispatchEvent(
-        new CustomEvent("repohawk-node-selected", { detail: { node: nd } })
+        new CustomEvent("repohawk-node-selected", { detail: { node: { ...nd, connections } } })
       );
     }
-  }, []);
+  }, [rawNodes, rawEdges]);
   const onPaneClick = useCallback(() => {
     setSelectedNode(null);
     window.dispatchEvent(
@@ -705,24 +635,25 @@ function DiagramInner({ rawNodes, rawEdges, containerRef, repoName }: {
   }, [containerRef]);
 
   return (
-    <div style={{ width: "100%", height: "100%", display: "flex", background: "#080a12", overflow: "hidden" }}>
+    <div style={{ width: "100%", height: "100%", display: "flex", background: "var(--surface-container-low)", overflow: "hidden" }}>
       <div ref={reactFlowWrapperRef} style={{ flex: 1, minWidth: 0, position: "relative" }}>
         <ReactFlow
           nodes={nodesState}
-          edges={edgesState}
+          edges={displayEdges}
           onNodesChange={onNodesChange}
-          onEdgesChange={onEdgesChange}
+          onNodeMouseEnter={(_, node) => node.type === "archNode" && setHoveredId(node.id)}
+          onNodeMouseLeave={() => setHoveredId(null)}
           nodeTypes={allNodeTypes}
           edgeTypes={edgeTypes}
           onNodeClick={onNodeClick}
           onPaneClick={onPaneClick}
           fitView
-          fitViewOptions={{ padding: 0.12 }}
+          fitViewOptions={{ padding: 0.05 }}
           panOnDrag={true}
           panOnScroll={false}
           zoomOnScroll={true}
           zoomOnPinch={true}
-          colorMode="dark"
+          colorMode={resolvedTheme}
           minZoom={0.04}
           maxZoom={3}
           // Do NOT use defaultEdgeOptions zIndex — each edge already has zIndex:5
@@ -733,28 +664,29 @@ function DiagramInner({ rawNodes, rawEdges, containerRef, repoName }: {
           // Prevent React Flow from elevating edges above nodes on select
           elevateEdgesOnSelect={false}
         >
-          <Background variant={BackgroundVariant.Dots} gap={28} size={1.1} color="rgba(255,255,255,0.04)" style={{ background: "#080a12" }} />
+          <Background variant={BackgroundVariant.Dots} gap={28} size={1.1} color="color-mix(in srgb, var(--on-surface) 4%, transparent)" style={{ background: "var(--surface-container-low)" }} />
 
           <MiniMap
+            className="max-md:hidden"
             position="bottom-right"
             nodeStrokeWidth={0}
             nodeColor={(n) => {
               const c: Record<string, string> = { app: "#f59e0b", service: "#10b981", package: "#8b5cf6", agent: "#3b82f6", database: "#06b6d4", external: "#ec4899", infrastructure: "#64748b" };
-              return c[(n.data as any)?.type] ?? "#1e293b";
+              return c[(n.data as any)?.type] ?? "#64748b";
             }}
-            maskColor="rgba(0,0,0,0.7)"
-            style={{ background: "rgba(10,11,20,0.92)", border: "1px solid rgba(255,255,255,0.08)", borderRadius: 10, marginBottom: 160, marginRight: 6 }}
+            maskColor="color-mix(in srgb, var(--on-surface) 10%, transparent)"
+            style={{ background: "var(--surface-container-lowest)", border: "1px solid color-mix(in srgb, var(--on-surface) 8%, transparent)", borderRadius: 10, marginRight: 60 }}
           />
 
-          <Panel position="top-left">
+          <Panel position="top-left" className="max-md:hidden">
             <motion.div initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}
-              style={{ display: "flex", alignItems: "center", gap: 10, background: "rgba(10,11,20,0.92)", border: "1px solid rgba(255,255,255,0.09)", borderRadius: 9, padding: "6px 12px", backdropFilter: "blur(12px)" }}>
-              <Layers size={12} style={{ color: "#6366f1" }} />
-              <span style={{ fontSize: 11, color: "#94a3b8", fontWeight: 600 }}>{rawNodes.length} components</span>
-              <div style={{ width: 1, height: 12, background: "rgba(255,255,255,0.08)" }} />
-              <span style={{ fontSize: 11, color: "#94a3b8", fontWeight: 600 }}>{rawEdges.length} connections</span>
-              <div style={{ width: 1, height: 12, background: "rgba(255,255,255,0.08)" }} />
-              <span style={{ fontSize: 11, color: "#94a3b8", fontWeight: 600 }}>{layerCount} layers</span>
+              style={{ display: "flex", alignItems: "center", gap: 10, background: "var(--surface-container-lowest)", border: "1px solid color-mix(in srgb, var(--on-surface) 9%, transparent)", borderRadius: 9, padding: "6px 12px", backdropFilter: "blur(12px)" }}>
+              <Layers size={12} style={{ color: "var(--on-surface-variant)" }} />
+              <span style={{ fontSize: 11, color: "var(--on-surface-variant)", fontWeight: 600 }}>{rawNodes.length} components</span>
+              <div style={{ width: 1, height: 12, background: "color-mix(in srgb, var(--on-surface) 8%, transparent)" }} />
+              <span style={{ fontSize: 11, color: "var(--on-surface-variant)", fontWeight: 600 }}>{rawEdges.length} connections</span>
+              <div style={{ width: 1, height: 12, background: "color-mix(in srgb, var(--on-surface) 8%, transparent)" }} />
+              <span style={{ fontSize: 11, color: "var(--on-surface-variant)", fontWeight: 600 }}>{layerCount} layers</span>
             </motion.div>
           </Panel>
 
@@ -775,10 +707,10 @@ function DiagramInner({ rawNodes, rawEdges, containerRef, repoName }: {
             </div>
           </Panel>
 
-          <Panel position="bottom-left">
-            <div style={{ display: "flex", alignItems: "center", gap: 6, background: "rgba(10,11,20,0.85)", border: "1px solid rgba(255,255,255,0.07)", borderRadius: 7, padding: "4px 10px", backdropFilter: "blur(8px)" }}>
-              <Info size={9} style={{ color: "#475569" }} />
-              <span style={{ fontSize: 9, color: "#475569", fontWeight: 500 }}>
+          <Panel position="bottom-left" className="max-md:hidden">
+            <div style={{ display: "flex", alignItems: "center", gap: 6, background: "var(--surface-container-lowest)", border: "1px solid color-mix(in srgb, var(--on-surface) 7%, transparent)", borderRadius: 7, padding: "4px 10px", backdropFilter: "blur(8px)" }}>
+              <Info size={9} style={{ color: "var(--on-surface-variant)" }} />
+              <span style={{ fontSize: 9, color: "var(--on-surface-variant)", fontWeight: 500 }}>
                 Scroll&nbsp;·&nbsp;zoom&nbsp;&nbsp;·&nbsp;&nbsp;drag&nbsp;pan&nbsp;&nbsp;·&nbsp;&nbsp;F&nbsp;fullscreen
               </span>
             </div>
@@ -791,22 +723,27 @@ function DiagramInner({ rawNodes, rawEdges, containerRef, repoName }: {
         </div>
       </div>
 
-      <MetadataPanel node={selectedNode} nodes={rawNodes} edges={rawEdges} onClose={() => setSelectedNode(null)} />
+      {/* On wide screens the Properties panel shows the picked box instead. */}
+      <div className="flex shrink-0 xl:hidden">
+        <MetadataPanel node={selectedNode} nodes={rawNodes} edges={rawEdges} onClose={() => setSelectedNode(null)} />
+      </div>
     </div>
   );
 }
 
 // ── Root export ───────────────────────────────────────────────────────────────
-export default function LayeredArchitecture({ nodes: rawNodes, edges: rawEdges, repoName }: {
+export default function LayeredArchitecture({ nodes: rawNodes, edges: rawEdges, repoName, highlightIds, boxColours }: {
   nodes: DiagramNode[];
   edges: DiagramEdge[];
   repoName?: string;
+  highlightIds?: string[];
+  boxColours?: Record<string, string>;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   return (
     <div ref={containerRef} style={{ width: "100%", height: "100%" }}>
       <ReactFlowProvider>
-        <DiagramInner rawNodes={rawNodes} rawEdges={rawEdges} containerRef={containerRef} repoName={repoName} />
+        <DiagramInner rawNodes={rawNodes} rawEdges={rawEdges} containerRef={containerRef} repoName={repoName} highlightIds={highlightIds} boxColours={boxColours} />
       </ReactFlowProvider>
     </div>
   );

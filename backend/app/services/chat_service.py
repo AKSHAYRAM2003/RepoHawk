@@ -148,11 +148,11 @@ async def append_message(
     
     # Update session's updated_at timestamp
     from sqlalchemy import update
-    from datetime import datetime, timezone
+    from datetime import datetime
     await db.execute(
         update(ChatSession)
         .where(ChatSession.id == sid)
-        .values(updated_at=datetime.now(timezone.utc))
+        .values(updated_at=datetime.utcnow())  # the column has no timezone
     )
     
     await db.commit()

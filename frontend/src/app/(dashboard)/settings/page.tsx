@@ -89,10 +89,7 @@ export default function SettingsPage() {
     <div className="min-h-screen p-6 md:p-10 max-w-3xl mx-auto space-y-10">
 
       <div className="pb-6 border-b border-outline-variant">
-        <p className="text-[11px] uppercase font-bold tracking-[0.12em] text-on-surface-variant opacity-60 mb-1">
-          Configuration
-        </p>
-        <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight text-on-surface">
+        <h1 className="text-3xl leading-tight tracking-[-0.03em] text-on-surface">
           Settings
         </h1>
         <p className="text-on-surface-variant mt-1.5 text-sm">
@@ -268,8 +265,7 @@ export default function SettingsPage() {
                       }
                     }}
                     disabled={linkLoading}
-                    className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-xl transition-all"
-                    style={{ background: "linear-gradient(135deg, #4a50c5, #00b08a)", color: "white" }}
+                    className="btn-brand inline-flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-xl"
                   >
                     {linkLoading ? "Redirecting..." : "Link GitHub Account"}
                   </button>
@@ -286,7 +282,7 @@ export default function SettingsPage() {
           ) : githubStatus?.connected ? (
             <div className="space-y-6">
               <div className="p-5 rounded-2xl border border-outline-variant bg-surface-low flex items-center gap-4">
-                <div className="w-12 h-12 rounded-full bg-gradient-to-r from-[#4a50c5] to-[#00b08a] flex items-center justify-center shrink-0">
+                <div className="w-12 h-12 rounded-full bg-gradient-to-r from-[#3a57bb] to-[#007d73] flex items-center justify-center shrink-0">
                   <CheckCircle size={24} className="text-white" />
                 </div>
                 <div className="flex-1">
@@ -302,7 +298,7 @@ export default function SettingsPage() {
               </div>
 
               <div>
-                <p className="text-xs font-bold tracking-wider text-on-surface-variant uppercase mb-3">
+                <p className="text-sm text-on-surface-variant mb-3">
                   Connected Repositories ({githubStatus.installation?.repos.length || 0})
                 </p>
                 <div className="space-y-2">
@@ -359,11 +355,7 @@ export default function SettingsPage() {
                 href="https://github.com/apps/repohawk/installations/new"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold rounded-xl transition-all"
-                style={{
-                  background: "linear-gradient(135deg, #4a50c5, #00b08a)",
-                  color: "white",
-                }}
+                className="btn-brand inline-flex items-center gap-2 px-5 py-2.5 text-xs font-bold rounded-xl"
               >
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
                   <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/>
@@ -392,7 +384,7 @@ export default function SettingsPage() {
           </div>
 
           <div className="space-y-1">
-            <p className="text-xs font-bold tracking-wider text-on-surface-variant uppercase">Events</p>
+            <p className="text-sm text-on-surface-variant">Events</p>
             <div className="space-y-3 mt-3">
                       <NotificationToggle
                         label="Push events"
@@ -422,7 +414,7 @@ export default function SettingsPage() {
           </div>
 
           <div className="space-y-1">
-            <p className="text-xs font-bold tracking-wider text-on-surface-variant uppercase mt-6">Channels</p>
+            <p className="text-sm text-on-surface-variant mt-6">Channels</p>
             <div className="space-y-3 mt-3">
                       <NotificationToggle
                         label="In-app"
@@ -440,7 +432,7 @@ export default function SettingsPage() {
           </div>
 
           <div className="space-y-1">
-            <p className="text-xs font-bold tracking-wider text-on-surface-variant uppercase mt-6">Toast Position</p>
+            <p className="text-sm text-on-surface-variant mt-6">Toast Position</p>
             <p className="text-xs text-on-surface-variant mt-1 mb-3">Choose where toast notifications appear on screen</p>
             <div className="grid grid-cols-3 gap-2">
               {(["top-left","top-center","top-right","bottom-left","bottom-center","bottom-right"] as const).map((pos) => (

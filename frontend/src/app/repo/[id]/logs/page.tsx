@@ -64,7 +64,7 @@ export default function LogsPage({ params }: { params: Promise<{ id: string }> }
           </div>
           <Link
             href="/dashboard"
-            className="px-6 py-3 rounded-xl font-semibold text-white bg-blue-600 hover:bg-blue-500 active:scale-98 transition-all"
+            className="btn-brand px-6 py-3 rounded-xl font-semibold"
           >
             Go to Dashboard
           </Link>
@@ -90,45 +90,36 @@ export default function LogsPage({ params }: { params: Promise<{ id: string }> }
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.4 }}
-      className="w-full h-full flex flex-col bg-[#0f0f11] text-slate-100 p-8 font-sans overflow-hidden"
+      className="w-full h-full flex flex-col bg-surface text-slate-100 p-5 md:p-8 font-sans overflow-hidden"
     >
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6 pb-4 border-b border-slate-800">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2 text-slate-400 text-xs">
-            <Link href="/dashboard" className="hover:text-white transition-colors flex items-center gap-1">
-              <ArrowLeft size={12} /> Workspaces
-            </Link>
-            <span>/</span>
-            <span className="truncate max-w-[200px]">{repo?.name || id}</span>
-          </div>
-          <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2">
-            <TerminalSquare className="text-emerald-400" />
-            Analysis Pipeline Logs
-          </h1>
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+        <div>
+          <h1 className="text-lg leading-tight tracking-[-0.025em] text-on-surface">Analysis logs</h1>
+          <p className="text-[13px] text-on-surface-variant">{repo?.name || id}</p>
         </div>
 
         <div className="flex items-center gap-3">
           {status === "running" && (
-            <span className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-500/10 text-blue-400 border border-blue-500/20 animate-pulse">
+            <span className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-500/10 text-blue-700 [.dark_&]:text-blue-400 border border-blue-500/20 animate-pulse">
               <RefreshCw size={12} className="animate-spin" />
               Running: {getStepDisplayName(currentStep)}
             </span>
           )}
           {status === "queued" && (
-            <span className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-400 border border-amber-500/20">
+            <span className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-700 [.dark_&]:text-amber-400 border border-amber-500/20">
               <Flame size={12} className="animate-pulse" />
               Queued
             </span>
           )}
           {status === "complete" && (
-            <span className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+            <span className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-700 [.dark_&]:text-emerald-400 border border-emerald-500/20">
               <CheckCircle size={12} />
               Completed
             </span>
           )}
           {status === "failed" && (
-            <span className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-rose-500/10 text-rose-400 border border-rose-500/20">
+            <span className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-rose-500/10 text-rose-700 [.dark_&]:text-rose-400 border border-rose-500/20">
               <AlertTriangle size={12} />
               Failed
             </span>
@@ -145,7 +136,7 @@ export default function LogsPage({ params }: { params: Promise<{ id: string }> }
           ) : (
             <button
               onClick={retryAnalysis}
-              className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl text-slate-200 hover:text-white active:scale-95 transition-all cursor-pointer shadow-sm"
+              className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold border border-outline-variant rounded-xl text-on-surface hover-surface active:scale-95 transition-all cursor-pointer shadow-sm"
             >
               <RefreshCw size={12} />
               Start Analysis
@@ -159,10 +150,10 @@ export default function LogsPage({ params }: { params: Promise<{ id: string }> }
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4, delay: 0.15 }}
-        className="flex-1 min-h-0 rounded-2xl border border-slate-800 bg-[#060608]/90 shadow-2xl flex flex-col overflow-hidden relative backdrop-blur-xl"
+        className="flex-1 min-h-0 rounded-2xl border border-outline-variant bg-[#101010] flex flex-col overflow-hidden relative"
       >
         {/* Terminal Title Bar */}
-        <div className="flex items-center justify-between px-4 py-3 bg-slate-900/50 border-b border-slate-800/80">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
           <div className="flex gap-1.5">
             <div className="w-3 h-3 rounded-full bg-[#ff5f56] shadow-inner opacity-80" />
             <div className="w-3 h-3 rounded-full bg-[#ffbd2e] shadow-inner opacity-80" />
