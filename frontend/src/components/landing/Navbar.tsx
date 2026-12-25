@@ -127,7 +127,7 @@ export default function Navbar() {
   const panel =
     "absolute top-[calc(100%+8px)] rounded-3xl border border-outline-variant bg-surface shadow-2xl shadow-black/20";
   const avatar = (
-    <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-sm text-on-primary">
+    <span className="flex size-8 shrink-0 items-center justify-center rounded-full landing-cta text-white text-sm">
       {name[0].toUpperCase()}
     </span>
   );
@@ -178,7 +178,7 @@ export default function Navbar() {
                     key={link.id}
                     href={`#${link.id}`}
                     aria-current={current === link.id ? "location" : undefined}
-                    className="rounded-full px-3.5 py-2 text-sm whitespace-nowrap text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-on-surface aria-[current]:bg-primary/10 aria-[current]:text-primary"
+                    className="rounded-full px-3.5 py-2 text-sm whitespace-nowrap text-on-surface-variant transition-colors hover:bg-surface-container-high hover:text-on-surface aria-[current]:bg-linear-to-r aria-[current]:from-[#3a57bb]/15 aria-[current]:to-[#00a195]/20 aria-[current]:text-primary"
                   >
                     {link.label}
                   </a>
@@ -207,7 +207,7 @@ export default function Navbar() {
                 ) : (
                   <Link
                     href="/auth/login"
-                    className="landing-cta hidden h-10 items-center rounded-full px-6 text-sm text-white shadow-md shadow-black/15 transition-[filter] hover:brightness-110 lg:flex"
+                    className="btn-brand hidden h-10 items-center rounded-full px-6 text-sm lg:flex"
                   >
                     Sign in
                   </Link>
@@ -219,7 +219,7 @@ export default function Navbar() {
                   aria-expanded={menuOpen}
                   aria-controls="mobile-menu"
                   aria-label={menuOpen ? "Close menu" : "Open menu"}
-                  className="relative size-10 rounded-full bg-primary text-on-primary lg:hidden"
+                  className="btn-brand size-10 rounded-full lg:hidden"
                 >
                   {["-translate-y-1", "translate-y-1"].map((offset, i) => (
                     <span
@@ -244,7 +244,7 @@ export default function Navbar() {
                   transition={{ duration: 0.38, ease: [0.32, 0.72, 0, 1] }}
                   className="overflow-hidden lg:hidden"
                 >
-                  <div className="max-h-[calc(100dvh-6rem-56px)] overflow-y-auto border-t border-outline-variant px-3 pt-2 pb-3">
+                  <div className="max-h-[calc(100dvh-24px-58px)] overscroll-contain overflow-y-auto border-t border-outline-variant px-3 pt-2 pb-3">
                     <motion.ul
                       initial="closed"
                       animate="open"
@@ -260,10 +260,10 @@ export default function Navbar() {
                             href={`#${id}`}
                             onClick={closeMenus}
                             aria-current={current === id ? "location" : undefined}
-                            className="flex items-center gap-4 rounded-2xl p-2.5 text-lg tracking-[-0.025em] text-on-surface transition-colors hover:bg-primary/5 aria-[current]:bg-primary/10"
+                            className="flex items-center gap-3.5 rounded-2xl p-1.5 text-base tracking-[-0.025em] text-on-surface transition-colors hover:bg-primary/5 aria-[current]:bg-linear-to-r aria-[current]:from-[#3a57bb]/15 aria-[current]:to-[#00a195]/20"
                           >
-                            <span className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                              <Icon size={18} strokeWidth={1.5} />
+                            <span className="flex size-9 items-center justify-center text-primary">
+                              <Icon size={20} strokeWidth={1.5} />
                             </span>
                             {label}
                           </a>
@@ -281,20 +281,22 @@ export default function Navbar() {
                               {user?.email && <p className="truncate text-xs text-outline">{user.email}</p>}
                             </div>
                           </div>
-                          {accountLinks.map(({ label, href, icon: Icon }) => (
-                            <Link key={label} href={href} onClick={closeMenus} className={menuItem}>
-                              <Icon size={18} strokeWidth={1.5} /> {label}
-                            </Link>
-                          ))}
-                          <button type="button" onClick={signOut} className={menuItem}>
-                            <LogOut size={18} strokeWidth={1.5} /> Log out
-                          </button>
+                          <div className="grid grid-cols-3 gap-1">
+                            {accountLinks.map(({ label, href, icon: Icon }) => (
+                              <Link key={label} href={href} onClick={closeMenus} className="flex flex-col items-center gap-1 rounded-xl px-2 py-2.5 text-xs text-on-surface transition-colors hover:bg-surface-container-high">
+                                <Icon size={18} strokeWidth={1.5} /> {label}
+                              </Link>
+                            ))}
+                            <button type="button" onClick={signOut} className="flex flex-col items-center gap-1 rounded-xl px-2 py-2.5 text-xs text-on-surface transition-colors hover:bg-surface-container-high">
+                              <LogOut size={18} strokeWidth={1.5} /> Log out
+                            </button>
+                          </div>
                         </>
                       ) : (
                         <Link
                           href="/auth/login"
                           onClick={closeMenus}
-                          className="landing-cta flex h-12 items-center justify-center rounded-full text-base text-white"
+                          className="btn-brand flex h-12 items-center justify-center rounded-full text-base"
                         >
                           Sign in
                         </Link>

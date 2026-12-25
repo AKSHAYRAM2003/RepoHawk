@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, animate, motion, useInView, useReducedMotion } from "framer-motion";
 import { Check, Compass, Eye, FileCode, GitBranch, Map as MapIcon, MessageSquare } from "lucide-react";
 import SectionHeading from "./SectionHeading";
+import TrafficLights from "@/components/TrafficLights";
 
 const STEPS = [
   {
@@ -307,9 +308,7 @@ export default function HowItWorks() {
           <div className="landing-preview landing-night flex min-h-[520px] items-center rounded-2xl p-4 sm:p-8">
             <div className="landing-window mx-auto w-full max-w-[520px] rounded-2xl">
               <div aria-hidden="true" className="landing-window-bar flex h-10 items-center gap-2 px-4">
-                {["#ff5f57", "#febc2e", "#28c840"].map((dot) => (
-                  <span key={dot} className="size-2.5 rounded-full" style={{ background: dot }} />
-                ))}
+                <TrafficLights />
                 <span className="mx-auto pr-12 text-xs text-on-surface-variant">{STEPS[step].window}</span>
               </div>
               <div className="p-5 text-on-surface sm:min-h-[400px]">

@@ -61,7 +61,7 @@ export default function UseCases() {
               <p className="landing-card w-fit max-w-full rounded-2xl! rounded-bl-md! px-4 py-2.5 text-sm">{item.ask}</p>
               <ul className="mt-3 flex flex-wrap justify-end gap-2">
                 {item.result.map((file) => (
-                  <li key={file} className="rounded-lg bg-primary px-3 py-1.5 font-mono text-xs text-on-primary">
+                  <li key={file} className="landing-cta rounded-lg px-3 py-1.5 font-mono text-xs text-white">
                     {file}
                   </li>
                 ))}

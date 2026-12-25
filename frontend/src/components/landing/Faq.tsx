@@ -51,7 +51,7 @@ export default function Faq() {
                   type="button"
                   onClick={() => setOpen(i)}
                   aria-expanded={open === i}
-                  className="landing-card group flex w-full items-center justify-between gap-4 px-6 py-5 text-left text-lg transition-colors aria-expanded:border-primary! aria-expanded:bg-primary! aria-expanded:text-on-primary"
+                  className="landing-card group flex w-full items-center justify-between gap-4 px-6 py-5 text-left text-lg transition-colors aria-expanded:border-primary! aria-expanded:bg-linear-to-r! aria-expanded:from-[#3a57bb] aria-expanded:to-[#007d73] aria-expanded:text-white"
                 >
                   {item.question}
                   <ArrowRight

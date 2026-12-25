@@ -5,6 +5,7 @@ import Features from "@/components/landing/Features";
 import Footer from "@/components/landing/Footer";
 import AnalyzeCTA from "@/components/landing/AnalyzeCTA";
 import SectionHeading from "@/components/landing/SectionHeading";
+import Agents from "@/components/landing/Agents";
 import HowItWorks from "@/components/landing/HowItWorks";
 import UseCases from "@/components/landing/UseCases";
 import Faq from "@/components/landing/Faq";
@@ -48,6 +49,7 @@ export default function Home() {
       <main>
         <Hero />
         <Features />
+        <Agents />
 
         <HowItWorks />
         <UseCases />
@@ -84,7 +86,7 @@ export default function Home() {
                 Pick the one you know least about and see what it looks like.
               </p>
               <div className="mt-8">
-                <AnalyzeCTA className="bg-white text-[#0a0a0a]" />
+                <AnalyzeCTA />
               </div>
             </div>
           </div>

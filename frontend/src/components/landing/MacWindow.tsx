@@ -1,13 +1,25 @@
 import type { ReactNode } from "react";
+import TrafficLights, { type TrafficActions } from "@/components/TrafficLights";
 
 /** A Mac-style window around a product demo, so it has a firm edge on any background. */
-export default function MacWindow({ title, footer, children }: { title: string; footer: ReactNode; children: ReactNode }) {
+export default function MacWindow({
+  title,
+  footer,
+  children,
+  actions,
+  className = "",
+}: {
+  title: string;
+  footer: ReactNode;
+  children: ReactNode;
+  /** Makes the three window buttons work. */
+  actions?: TrafficActions;
+  className?: string;
+}) {
   return (
-    <div className="landing-window relative rounded-2xl">
-      <div aria-hidden="true" className="landing-window-bar flex h-11 items-center gap-2 px-4">
-        {["#ff5f57", "#febc2e", "#28c840"].map((dot) => (
-          <span key={dot} className="size-3 rounded-full" style={{ background: dot }} />
-        ))}
+    <div className={`landing-window relative rounded-2xl ${className}`}>
+      <div aria-hidden={actions ? undefined : true} className="landing-window-bar flex h-11 items-center gap-2 px-4">
+        <TrafficLights actions={actions} />
         <span className="mx-auto truncate rounded-full bg-surface px-6 py-1 text-xs text-on-surface-variant sm:px-16">
           {title}
         </span>
