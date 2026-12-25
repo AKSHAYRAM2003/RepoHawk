@@ -544,7 +544,7 @@ export default function SourceFilesPage({ params }: { params: Promise<{ id: stri
       {/* ── Sidebar ── */}
       <div style={{
         width: sidebarW, flexShrink:0, display:'flex', flexDirection:'column',
-        background:'var(--surface-container-low)',
+        background:'var(--surface)',
         borderRight:'1px solid var(--outline-variant)',
         overflow:'hidden',
       }}>
@@ -555,9 +555,7 @@ export default function SourceFilesPage({ params }: { params: Promise<{ id: stri
           borderBottom:'1px solid var(--outline-variant)',
           flexShrink:0,
         }}>
-          <p style={{ fontSize:10, fontWeight:800, letterSpacing:'0.12em', textTransform:'uppercase', color:'var(--on-surface-variant)', marginBottom:8 }}>
-            Explorer
-          </p>
+          <h1 className="mb-2 text-lg leading-tight tracking-[-0.025em]">Files</h1>
           {/* Search */}
           <div style={{
             display:'flex', alignItems:'center', gap:7,

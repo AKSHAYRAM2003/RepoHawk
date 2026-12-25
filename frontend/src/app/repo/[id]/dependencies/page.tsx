@@ -307,29 +307,15 @@ export default function DependenciesPage({ params }: { params: Promise<{ id: str
           justifyContent: "space-between",
           padding: "12px 20px",
           borderBottom: "1px solid var(--outline-variant)",
-          background: "var(--surface-low)",
+          background: "var(--surface)",
           flexShrink: 0,
           gap: 12,
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <div
-            style={{
-              width: 32,
-              height: 32,
-              borderRadius: 10,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              background: "rgba(16,185,129,0.12)",
-              color: "#10b981",
-            }}
-          >
-            <PackageCheck size={16} />
-          </div>
           <div>
-            <p style={{ fontSize: 13, fontWeight: 700, color: "var(--on-surface)" }}>Dependencies</p>
-            <p style={{ fontSize: 11, color: "var(--on-surface-variant)" }}>
+            <h1 className="text-lg leading-tight tracking-[-0.025em]">Dependencies</h1>
+            <p style={{ fontSize: 13, color: "var(--on-surface-variant)" }}>
               {totalDeps} packages across {data?.total_manifests} manifest{data?.total_manifests !== 1 ? "s" : ""}
             </p>
           </div>
@@ -442,7 +428,7 @@ export default function DependenciesPage({ params }: { params: Promise<{ id: str
           gap: 20,
           padding: "8px 20px",
           borderTop: "1px solid var(--outline-variant)",
-          background: "var(--surface-low)",
+          background: "var(--surface)",
           flexShrink: 0,
         }}
       >

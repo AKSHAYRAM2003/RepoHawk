@@ -61,7 +61,7 @@ export default function ArchitectureCanvasPage({ params }: { params: Promise<{ i
           </div>
           <Link
             href="/dashboard"
-            className="w-full px-6 py-3 rounded-xl font-semibold text-on-primary bg-primary-accent hover:opacity-90 transition-all text-center"
+            className="w-full px-6 py-3 rounded-xl font-semibold btn-brand transition-all text-center"
           >
             Go to Dashboard
           </Link>
@@ -142,7 +142,7 @@ export default function ArchitectureCanvasPage({ params }: { params: Promise<{ i
           <div className="flex flex-col sm:flex-row gap-3 w-full">
             <button
               onClick={retryAnalysis}
-              className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl font-semibold text-white bg-gradient-to-r from-blue-600 to-emerald-600 hover:opacity-90 transition-all cursor-pointer"
+              className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl font-semibold btn-brand cursor-pointer"
             >
               <RefreshCw size={16} />
               Retry Analysis
@@ -295,11 +295,8 @@ export default function ArchitectureCanvasPage({ params }: { params: Promise<{ i
   if (diagramLoading || !diagram) {
     return (
       <div className="w-full h-full flex flex-col bg-surface">
-        <div className="relative z-40 flex items-center justify-between px-6 py-3 border-b border-outline-variant bg-surface-low backdrop-blur-xl shrink-0">
+        <div className="relative z-40 flex items-center justify-between h-16 px-5 border-b border-outline-variant bg-surface shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ background: "color-mix(in srgb, #10b981 12%, transparent)", color: "#10b981" }}>
-              <Workflow className="w-4 h-4" />
-            </div>
             <div>
               <div className="h-4 w-40 bg-surface-highest rounded animate-pulse" />
               <div className="h-3 w-24 bg-surface-highest rounded mt-1.5 animate-pulse" />
@@ -326,27 +323,18 @@ export default function ArchitectureCanvasPage({ params }: { params: Promise<{ i
       className="w-full h-full flex flex-col bg-surface"
     >
       {/* Header bar */}
-      <div className="relative z-40 flex items-center justify-between px-6 py-3 border-b border-outline-variant bg-surface-low backdrop-blur-xl shrink-0">
+      <div className="relative z-40 flex items-center justify-between h-16 px-5 border-b border-outline-variant bg-surface shrink-0">
         <div className="flex items-center gap-3">
-          <motion.div
-            initial={{ scale: 0, rotate: -180 }}
-            animate={{ scale: 1, rotate: 0 }}
-            transition={{ type: "spring", stiffness: 200, damping: 15, delay: 0.2 }}
-            className="w-8 h-8 rounded-lg flex items-center justify-center"
-            style={{ background: "color-mix(in srgb, #10b981 12%, transparent)", color: "#10b981" }}
-          >
-            <Workflow className="w-4 h-4" />
-          </motion.div>
           <motion.div
             initial={{ opacity: 0, x: -20 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.4, delay: 0.3 }}
           >
-            <h2 className="text-sm font-bold text-on-surface">
-              {repo?.name || "Architecture"} — Component Map
+            <h2 className="text-lg leading-tight tracking-[-0.025em] text-on-surface">
+              {repo?.name || "Architecture"}
             </h2>
-            <p className="text-[11px] text-on-surface-variant">
-              {diagramNodes.length} components · {diagramEdges.length} relationships
+            <p className="text-[13px] text-on-surface-variant">
+              {diagramNodes.length} components, {diagramEdges.length} connections
             </p>
           </motion.div>
         </div>

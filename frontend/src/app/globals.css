@@ -31,10 +31,9 @@
   --color-outline-variant: var(--outline-variant);
 
   /* Font mapping - Grotesk for main, Editorial for special areas */
-  --font-headline: var(--font-serif), ui-serif;
+  --font-headline: var(--font-sans), ui-sans-serif;
   --font-body: var(--font-sans), ui-sans-serif;
   --font-mono: var(--font-sans), ui-sans-serif;
-  --font-editorial: var(--font-serif), ui-serif;
 
   --animate-spin-slow: spin 8s linear infinite;
 
@@ -46,10 +45,10 @@
 
 :root {
   /* Default values (derived from provided HTML palette) */
-  --primary: #4a50c5;
+  --primary: #3a57bb;
   --on-primary: #ffffff;
-  --primary-container: #dfe0ff;
-  --on-primary-container: #00006e;
+  --primary-container: #e3e9fa;
+  --on-primary-container: #14235c;
 
   --secondary: #00b08a;
   --on-secondary: #ffffff;
@@ -61,31 +60,37 @@
   --tertiary-container: #ffd9e2;
   --on-tertiary-container: #3e001d;
 
-  --surface: #fbfcff;
-  --on-surface: #191c20;
-  --surface-variant: #e1e2ec;
-  --on-surface-variant: #44474f;
+  --surface: #ffffff;
+  --on-surface: #0d0d0d;
+  --surface-variant: #ececec;
+  --on-surface-variant: #5d5d5d;
   
   --surface-container-lowest: #ffffff;
-  --surface-container-low: #f3f3fa;
-  --surface-container: #eeeef6;
-  --surface-container-high: #e8e7f1;
-  --surface-container-highest: #e2e2eb;
+  --surface-container-low: #f9f9f9;
+  --surface-container: #f4f4f4;
+  --surface-container-high: #ececec;
+  --surface-container-highest: #e3e3e3;
 
-  --outline: #757780;
-  --outline-variant: #c5c6d0;
+  --outline: #767676;
+  --outline-variant: #e5e5e5;
+
+  --sidebar: #f9f9f9;
+
+  /* Links on the architecture map */
+  --link-data: #00917f;
+  --link-import: #7c8db5;
+  --link-call: #7a5af0;
 
   /* Ambient Background Glows */
-  --glow-primary: rgba(74, 80, 197, 0.1);
+  --glow-primary: rgba(58, 87, 187, 0.1);
   --glow-secondary: rgba(0, 176, 138, 0.08);
 }
 
 .dark {
-  /* EXACT VOID TOKENS FROM HTML */
-  --primary: #bfc2ff;
-  --on-primary: #151796;
-  --primary-container: #7e85fb;
-  --on-primary-container: #090991;
+  --primary: #b0c4f6;
+  --on-primary: #14235c;
+  --primary-container: #2c3f86;
+  --on-primary-container: #e3e9fa;
 
   --secondary: #52ddb4;
   --on-secondary: #00382a;
@@ -97,22 +102,28 @@
   --tertiary-container: #888cc6;
   --on-tertiary-container: #202457;
 
-  --surface: #131313;
-  --on-surface: #e5e2e1;
-  --surface-variant: #353534;
-  --on-surface-variant: #c6c5d5;
+  --surface: #161616;
+  --on-surface: #ececec;
+  --surface-variant: #333333;
+  --on-surface-variant: #b4b4b4;
 
-  --surface-container-lowest: #0e0e0e;
-  --surface-container-low: #1c1b1b;
-  --surface-container: #201f1f;
+  --surface-container-lowest: #101010;
+  --surface-container-low: #1d1d1d;
+  --surface-container: #212121;
   --surface-container-high: #2a2a2a;
-  --surface-container-highest: #353534;
+  --surface-container-highest: #343434;
 
-  --outline: #908f9f;
-  --outline-variant: #464653;
+  --outline: #8f8f8f;
+  --outline-variant: #303030;
+
+  --sidebar: #0a0a0a;
+
+  --link-data: #3fcfb4;
+  --link-import: #7f90bd;
+  --link-call: #a68bff;
 
   /* Ambient Background Glows */
-  --glow-primary: rgba(191, 194, 255, 0.1);
+  --glow-primary: rgba(176, 196, 246, 0.1);
   --glow-secondary: rgba(82, 221, 180, 0.08);
 }
 
@@ -125,15 +136,11 @@
   }
 
   h1, h2, h3, h4, h5, h6 {
-    font-family: var(--font-serif), ui-serif;
+    font-family: var(--font-sans), ui-sans-serif;
   }
 }
 
 @layer utilities {
-  .font-editorial {
-    font-family: var(--font-serif), ui-serif;
-  }
-
   .bg-grid-pattern {
     background-image: 
         linear-gradient(to right, rgba(144, 143, 159, 0.05) 1px, transparent 1px),
@@ -212,8 +219,8 @@
     background-color: color-mix(in srgb, var(--primary) 10%, transparent);
   }
   .active-primary {
-    background-color: color-mix(in srgb, var(--primary) 12%, transparent);
-    color: var(--primary);
+    background-color: color-mix(in srgb, var(--on-surface) 8%, transparent);
+    color: var(--on-surface);
   }
 
   /* Scrollbar hide */
@@ -333,6 +340,18 @@
     radial-gradient(50% 40% at 12% 40%, rgb(99 102 241 / 0.4), transparent 70%),
     radial-gradient(50% 40% at 88% 45%, rgb(45 196 170 / 0.3), transparent 70%),
     linear-gradient(180deg, #080c1f 0, #101944 32%, #1c356b 56%, var(--hero-teal) 70%, var(--hero-fade) 84%, var(--color-surface) 100%);
+}
+
+/* Full screen: the large corners of a macOS window, over a backdrop that hides the page. */
+.auth-card.auth-zoomed {
+  border-radius: 28px;
+  box-shadow: 0 0 0 100vmax rgb(14 17 36 / 0.94);
+}
+
+.auth-zoomed .landing-window-bar:first-child {
+  height: 3.25rem;
+  padding-inline: 1.375rem;
+  border-radius: 27px 27px 0 0;
 }
 
 .auth-card input {
@@ -522,4 +541,186 @@ html:has(.landing) {
       animation-timeline: view();
     }
   }
+}
+
+/* Filled action buttons: brand gradient, inset highlights, hover glow and shine.
+   Radius and border stay with each button. Kept in the components layer so
+   utilities like `fixed` still win. */
+@layer components {
+  .btn-brand {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    color: #fff;
+    background:
+      radial-gradient(101.8% 101.8% at 65.6% 81.8%, rgb(255 255 255 / 0.1), transparent),
+      radial-gradient(114.65% 114.65% at 9.7% 17.3% in oklch, #3b55d0, #007d73);
+    box-shadow:
+      inset 0 1px 1px rgb(255 255 255 / 0.45),
+      inset -3px -3px 4px rgb(178 236 226 / 0.25),
+      inset 4px 4px 4px rgb(14 24 96 / 0.18),
+      10px 12px 24px rgb(58 87 187 / 0.35);
+    transition: scale 0.16s ease-out;
+  }
+
+  .btn-brand::before,
+  .btn-brand::after {
+    content: "";
+    position: absolute;
+    inset: 1px;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+
+  .btn-brand::before {
+    background: radial-gradient(101.8% 101.8% at 65.6% 81.8%, rgb(255 255 255 / 0.6), transparent);
+    opacity: 0;
+    transition: opacity 0.3s ease-in-out;
+  }
+
+  .btn-brand::after {
+    background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 0.3) 50%, transparent 65%);
+    translate: -110% 0;
+  }
+
+  @media (hover: hover) {
+    .btn-brand:not(:disabled):hover {
+      scale: 1.03;
+    }
+
+    .btn-brand:not(:disabled):hover::before {
+      opacity: 0.4;
+    }
+
+    .btn-brand:not(:disabled):hover::after {
+      translate: 110% 0;
+      transition: translate 0.7s ease-out;
+    }
+  }
+
+  .btn-brand:not(:disabled):active {
+    scale: 0.97;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .btn-brand:not(:disabled):hover,
+    .btn-brand:not(:disabled):active {
+      scale: 1;
+    }
+
+    .btn-brand::after {
+      display: none;
+    }
+  }
+}
+
+/* Window buttons: glossy beads with a thin glass rim, symbols on hover. */
+.traffic-lights {
+  display: flex;
+  gap: 9px;
+}
+
+.traffic-light {
+  --rim: 0 0 0 1.5px rgb(255 255 255 / 0.5), 0 0 0 2px color-mix(in srgb, var(--window-border, #43475c) 45%, transparent);
+
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  color: rgb(0 0 0 / 0.55);
+  background:
+    radial-gradient(60% 38% at 50% 14%, rgb(255 255 255 / 0.85), transparent),
+    radial-gradient(80% 55% at 50% 100%, rgb(255 255 255 / 0.4), transparent),
+    var(--light);
+  box-shadow:
+    inset 0 0 0 0.5px rgb(0 0 0 / 0.22),
+    inset 0 -1px 2px rgb(0 0 0 / 0.14),
+    var(--rim),
+    0 1px 3px rgb(0 0 0 / 0.25);
+  transition: scale 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.15s;
+}
+
+.traffic-close { --light: #ff5f57; }
+.traffic-minimize { --light: #febc2e; }
+.traffic-zoom { --light: #28c840; }
+
+.dark .traffic-light {
+  --rim: 0 0 0 1.5px rgb(255 255 255 / 0.14);
+}
+
+/* A wider hit area than the bead itself. */
+button.traffic-light {
+  cursor: pointer;
+}
+
+button.traffic-light::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+
+.traffic-light svg {
+  width: 10px;
+  height: 10px;
+  opacity: 0;
+  scale: 0.6;
+  transition: opacity 0.15s, scale 0.2s;
+}
+
+.traffic-lights:hover svg,
+.traffic-lights:focus-within svg {
+  opacity: 1;
+  scale: 1;
+}
+
+.traffic-light:hover {
+  scale: 1.15;
+}
+
+.traffic-light:active {
+  scale: 0.9;
+  filter: brightness(0.85);
+}
+
+@media (hover: none) {
+  button.traffic-light svg {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+/* Sign in, sign up and password pages ease in when you move between them. */
+.auth-page {
+  animation: auth-page 0.65s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@keyframes auth-page {
+  from {
+    opacity: 0;
+    translate: 0 18px;
+    filter: blur(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .traffic-light:hover,
+  .traffic-light:active {
+    scale: 1;
+  }
+
+  .auth-page {
+    animation: none;
+  }
+}
+
+/* Public pages use the logo blue where the app theme is purple. */
+.landing {
+  --color-primary: #3a57bb;
+}
+
+.dark .landing {
+  --color-primary: #b0c4f6;
 }

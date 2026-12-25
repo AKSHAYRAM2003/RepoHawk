@@ -141,11 +141,11 @@ export default function AnalysisCreditsBadge({
       onMouseLeave={() => setShowTooltip(false)}
     >
       <div
-        className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer transition-all select-none border backdrop-blur-md"
+        className="flex items-center gap-1.5 h-10 px-3 rounded-xl text-sm cursor-pointer transition-all select-none border backdrop-blur-md"
         style={{
           background: isExhausted
             ? "color-mix(in srgb, #f43f5e 8%, var(--surface-container-low, #1c1b1b))"
-            : "var(--surface-container-low, #1c1b1b)",
+            : "transparent",
           borderColor: isExhausted
             ? "color-mix(in srgb, #f43f5e 35%, transparent)"
             : isLow
@@ -159,28 +159,23 @@ export default function AnalysisCreditsBadge({
           fill={isExhausted ? "#f43f5e" : "#fbbf24"}
           style={{
             color: isExhausted ? "#f43f5e" : "#f59e0b",
-            filter: isExhausted
-              ? "drop-shadow(0 0 5px rgba(244, 63, 94, 0.5))"
-              : "drop-shadow(0 0 5px rgba(251, 191, 36, 0.55))",
           }}
           className="shrink-0 transition-transform hover:scale-110"
         />
 
         <div className="flex items-baseline gap-0.5">
           <span
-            className="font-mono font-bold tracking-tight text-xs"
             style={{
               color: isExhausted
                 ? "#fb7185"
                 : isLow
-                ? "#fbbf24"
+                ? "var(--on-surface)"
                 : "var(--on-surface, #ffffff)",
             }}
           >
             {isLoading ? "—" : remaining}
           </span>
           <span
-            className="font-mono text-[10px] font-medium"
             style={{ color: "var(--on-surface-variant, #908f9f)", opacity: 0.7 }}
           >
             /{total}
@@ -188,10 +183,10 @@ export default function AnalysisCreditsBadge({
         </div>
 
         <span
-          className="text-[11px] font-medium hidden sm:inline"
+          className="hidden sm:inline"
           style={{ color: "var(--on-surface-variant, #c6c5d5)" }}
         >
-          Credits
+          credits
         </span>
       </div>
 
@@ -213,9 +208,9 @@ export default function AnalysisCreditsBadge({
             backdropFilter: "blur(16px)",
           }}
         >
-          <div className="flex items-center justify-between pb-2 mb-2 border-b border-white/10">
+          <div className="flex items-center justify-between pb-2 mb-2 border-b border-outline-variant">
             <span
-              className="text-[10px] font-bold uppercase tracking-wider"
+              className="text-xs"
               style={{ color: "var(--on-surface-variant, #908f9f)" }}
             >
               Analysis Quota
@@ -226,7 +221,7 @@ export default function AnalysisCreditsBadge({
                 background: isExhausted
                   ? "rgba(244, 63, 94, 0.15)"
                   : "rgba(245, 158, 11, 0.15)",
-                color: isExhausted ? "#fb7185" : "#fbbf24",
+                color: isExhausted ? "#e11d48" : "var(--on-surface)",
                 border: `1px solid ${
                   isExhausted
                     ? "rgba(244, 63, 94, 0.3)"
@@ -278,11 +273,11 @@ export default function AnalysisCreditsBadge({
                 border: "1px solid color-mix(in srgb, #f43f5e 30%, transparent)",
               }}
             >
-              <div className="flex items-center gap-1.5 font-semibold text-rose-400">
+              <div className="flex items-center gap-1.5 font-semibold text-rose-600">
                 <Clock size={12} />
                 <span>Limit reached</span>
               </div>
-              <p className="mt-1 text-[11px] leading-tight m-0 text-rose-300/90">
+              <p className="mt-1 text-[11px] leading-tight m-0 text-on-surface">
                 Credits refresh at{" "}
                 <strong>{formattedResetTime || "soon"}</strong>
                 {formattedCountdown ? ` (~${formattedCountdown} remaining)` : ""}
@@ -296,7 +291,7 @@ export default function AnalysisCreditsBadge({
             style={{
               background: "color-mix(in srgb, #10b981 10%, transparent)",
               border: "1px solid color-mix(in srgb, #10b981 35%, transparent)",
-              color: "#34d399",
+              color: "var(--on-surface)",
             }}
           >
             <Lightbulb
@@ -310,7 +305,7 @@ export default function AnalysisCreditsBadge({
           </div>
 
           <div
-            className="mt-2.5 pt-2 border-t border-white/5 flex items-center gap-1.5 text-[10px]"
+            className="mt-2.5 pt-2 border-t border-outline-variant flex items-center gap-1.5 text-[10px]"
             style={{ color: "var(--on-surface-variant, #908f9f)" }}
           >
             <Clock size={11} className="shrink-0 opacity-80" />

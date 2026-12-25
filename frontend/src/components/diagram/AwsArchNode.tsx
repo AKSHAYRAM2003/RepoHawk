@@ -7,15 +7,15 @@ import { Zap } from "lucide-react";
 
 const TYPE_THEME: Record<
   string,
-  { icon: string; iconBg: string; iconColor: string; border: string; tagBg: string; tagText: string; dot: string; label: string }
+  { icon: string; iconBg: string; iconColor: string; border: string; tagBg: string; dot: string; label: string }
 > = {
-  app:            { icon: "◈", iconBg: "rgba(245,158,11,0.18)", iconColor: "#f59e0b", border: "rgba(245,158,11,0.4)",  tagBg: "rgba(245,158,11,0.15)", tagText: "#fbbf24", dot: "#f59e0b", label: "App" },
-  service:        { icon: "⬡", iconBg: "rgba(16,185,129,0.18)",  iconColor: "#10b981", border: "rgba(16,185,129,0.4)",  tagBg: "rgba(16,185,129,0.15)",  tagText: "#34d399", dot: "#10b981", label: "Service" },
-  package:        { icon: "⬢", iconBg: "rgba(139,92,246,0.18)",  iconColor: "#8b5cf6", border: "rgba(139,92,246,0.4)",  tagBg: "rgba(139,92,246,0.15)",  tagText: "#a78bfa", dot: "#8b5cf6", label: "Package" },
-  agent:          { icon: "◎", iconBg: "rgba(59,130,246,0.18)",   iconColor: "#3b82f6", border: "rgba(59,130,246,0.4)",   tagBg: "rgba(59,130,246,0.15)",   tagText: "#60a5fa", dot: "#3b82f6", label: "Agent" },
-  infrastructure: { icon: "▣", iconBg: "rgba(100,116,139,0.18)", iconColor: "#94a3b8", border: "rgba(100,116,139,0.4)", tagBg: "rgba(100,116,139,0.15)", tagText: "#94a3b8", dot: "#64748b", label: "Infra" },
-  external:       { icon: "⬖", iconBg: "rgba(236,72,153,0.18)",  iconColor: "#ec4899", border: "rgba(236,72,153,0.4)",  tagBg: "rgba(236,72,153,0.15)",  tagText: "#f472b6", dot: "#ec4899", label: "External" },
-  database:       { icon: "⬙", iconBg: "rgba(6,182,212,0.18)",   iconColor: "#06b6d4", border: "rgba(6,182,212,0.4)",   tagBg: "rgba(6,182,212,0.15)",   tagText: "#22d3ee", dot: "#06b6d4", label: "Database" },
+  app:            { icon: "◈", iconBg: "rgba(245,158,11,0.18)", iconColor: "#f59e0b", border: "rgba(245,158,11,0.4)",  tagBg: "rgba(245,158,11,0.15)", dot: "#f59e0b", label: "App" },
+  service:        { icon: "⬡", iconBg: "rgba(16,185,129,0.18)",  iconColor: "#10b981", border: "rgba(16,185,129,0.4)",  tagBg: "rgba(16,185,129,0.15)",  dot: "#10b981", label: "Service" },
+  package:        { icon: "⬢", iconBg: "rgba(139,92,246,0.18)",  iconColor: "#8b5cf6", border: "rgba(139,92,246,0.4)",  tagBg: "rgba(139,92,246,0.15)",  dot: "#8b5cf6", label: "Package" },
+  agent:          { icon: "◎", iconBg: "rgba(59,130,246,0.18)",   iconColor: "#3b82f6", border: "rgba(59,130,246,0.4)",   tagBg: "rgba(59,130,246,0.15)",   dot: "#3b82f6", label: "Agent" },
+  infrastructure: { icon: "▣", iconBg: "rgba(100,116,139,0.18)", iconColor: "#94a3b8", border: "rgba(100,116,139,0.4)", tagBg: "rgba(100,116,139,0.15)", dot: "#64748b", label: "Infra" },
+  external:       { icon: "⬖", iconBg: "rgba(236,72,153,0.18)",  iconColor: "#ec4899", border: "rgba(236,72,153,0.4)",  tagBg: "rgba(236,72,153,0.15)",  dot: "#ec4899", label: "External" },
+  database:       { icon: "⬙", iconBg: "rgba(6,182,212,0.18)",   iconColor: "#06b6d4", border: "rgba(6,182,212,0.4)",   tagBg: "rgba(6,182,212,0.15)",   dot: "#06b6d4", label: "Database" },
 };
 
 const FALLBACK = TYPE_THEME.service;
@@ -26,11 +26,9 @@ export default memo(function AwsArchNode({ id, data, selected }: NodeProps & { d
   const [isHovered, setIsHovered] = useState(false);
 
   const handleStyle: React.CSSProperties = {
-    background: t.dot,
-    border: "2px solid #0d0e16",
-    width: 9,
-    height: 9,
-    borderRadius: "50%",
+    // Links are drawn by edgeRouting; these only have to exist.
+    opacity: 0,
+    pointerEvents: "none",
   };
 
   const handleAskAI = (e: React.MouseEvent) => {
@@ -53,15 +51,15 @@ export default memo(function AwsArchNode({ id, data, selected }: NodeProps & { d
         height: 112,
         // FULLY OPAQUE — so edge lines behind this card are invisible
         background: selected
-          ? "rgb(18,20,34)"
-          : "rgb(13,14,22)",
-        border: `1.5px solid ${selected ? "#818cf8" : t.border}`,
+          ? "var(--surface-container-low)"
+          : "var(--surface-container-lowest)",
+        border: `1.5px solid ${selected ? "var(--primary)" : t.border}`,
         borderRadius: 14,
         boxShadow: selected
-          ? `0 0 0 2.5px rgba(129,140,248,0.28), 0 8px 32px rgba(0,0,0,0.7)`
+          ? `0 0 0 2.5px color-mix(in srgb, var(--primary) 28%, transparent), 0 8px 32px rgba(0,0,0,0.12)`
           : isHovered
-            ? `0 0 0 1.5px rgba(99,102,241,0.35), 0 8px 32px rgba(0,0,0,0.7)`
-            : `0 2px 14px rgba(0,0,0,0.55)`,
+            ? `0 0 0 1.5px color-mix(in srgb, var(--primary) 35%, transparent), 0 8px 32px rgba(0,0,0,0.12)`
+            : `0 2px 14px rgba(0,0,0,0.12)`,
         position: "relative",
         cursor: "pointer",
         transition: "box-shadow 0.15s, border-color 0.15s",
@@ -97,8 +95,8 @@ export default memo(function AwsArchNode({ id, data, selected }: NodeProps & { d
         style={{ ...handleStyle, right: -5 }}
       />
       {/* Also top/bottom for cross-layer edges */}
-      <Handle type="target" id="top" position={Position.Top} style={{ ...handleStyle, top: -5, opacity: 0.4 }} />
-      <Handle type="source" id="bottom" position={Position.Bottom} style={{ ...handleStyle, bottom: -5, opacity: 0.4 }} />
+      <Handle type="target" id="top" position={Position.Top} style={{ ...handleStyle, top: -5 }} />
+      <Handle type="source" id="bottom" position={Position.Bottom} style={{ ...handleStyle, bottom: -5 }} />
 
       {/* Content — fills fixed 112px height */}
       <div style={{ padding: "8px 10px 8px 14px", display: "flex", gap: 9, alignItems: "flex-start", height: "100%", boxSizing: "border-box" }}>
@@ -136,7 +134,7 @@ export default memo(function AwsArchNode({ id, data, selected }: NodeProps & { d
               padding: "1px 5px",
               borderRadius: 3,
               background: t.tagBg,
-              color: t.tagText,
+              color: `color-mix(in srgb, ${t.dot} 65%, var(--on-surface))`,
               border: `1px solid ${t.border}`,
               alignSelf: "flex-start",
               lineHeight: 1.6,
@@ -150,7 +148,7 @@ export default memo(function AwsArchNode({ id, data, selected }: NodeProps & { d
             style={{
               fontSize: 12,
               fontWeight: 700,
-              color: "#f1f5f9",
+              color: "var(--on-surface)",
               lineHeight: 1.3,
               letterSpacing: "-0.01em",
               overflow: "hidden",
@@ -168,7 +166,7 @@ export default memo(function AwsArchNode({ id, data, selected }: NodeProps & { d
             <p
               style={{
                 fontSize: 9.5,
-                color: "#64748b",
+                color: "var(--on-surface-variant)",
                 lineHeight: 1.4,
                 margin: 0,
                 overflow: "hidden",
@@ -187,9 +185,9 @@ export default memo(function AwsArchNode({ id, data, selected }: NodeProps & { d
               style={{
                 fontSize: 8.5,
                 fontFamily: "'JetBrains Mono', 'Fira Code', monospace",
-                color: "#475569",
-                background: "rgba(255,255,255,0.04)",
-                border: "1px solid rgba(255,255,255,0.06)",
+                color: "var(--on-surface-variant)",
+                background: "color-mix(in srgb, var(--on-surface) 4%, transparent)",
+                border: "1px solid color-mix(in srgb, var(--on-surface) 6%, transparent)",
                 borderRadius: 3,
                 padding: "1px 5px",
                 display: "inline-block",
@@ -220,9 +218,9 @@ export default memo(function AwsArchNode({ id, data, selected }: NodeProps & { d
           gap: 3,
           padding: "3px 7px",
           borderRadius: 6,
-          border: "1px solid rgba(99,102,241,0.45)",
-          background: "rgba(99,102,241,0.15)",
-          color: "#818cf8",
+          border: "1px solid color-mix(in srgb, var(--primary) 45%, transparent)",
+          background: "color-mix(in srgb, var(--primary) 15%, transparent)",
+          color: "var(--primary)",
           fontSize: 9,
           fontWeight: 700,
           letterSpacing: "0.04em",

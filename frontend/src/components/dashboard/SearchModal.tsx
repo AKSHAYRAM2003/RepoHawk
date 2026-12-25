@@ -233,14 +233,14 @@ export default function SearchModal({ repoId, onClose }: SearchModalProps) {
                     onClick={() => setSelectedIndex(idx)}
                     className={`group border rounded-xl overflow-hidden transition-all duration-150 cursor-pointer ${
                       isSelected
-                        ? "border-[#6366f1]/40 bg-[#6366f1]/5 shadow-md shadow-[#6366f1]/2"
+                        ? "border-primary/40 bg-primary/5 shadow-md shadow-primary/2"
                         : "border-outline-variant hover:border-on-surface-variant/30 hover:bg-surface-low"
                     }`}
                   >
                     {/* Header bar */}
                     <div className="flex items-center justify-between px-3 py-2 border-b border-outline-variant/50 bg-surface-low/30">
                       <div className="flex items-center gap-2 min-w-0">
-                        <FileCode className="w-3.5 h-3.5 text-[#818cf8] flex-shrink-0" />
+                        <FileCode className="w-3.5 h-3.5 text-primary flex-shrink-0" />
                         <span className="text-[11px] font-mono font-semibold text-on-surface truncate">
                           {result.file_path}
                         </span>
@@ -279,7 +279,7 @@ export default function SearchModal({ repoId, onClose }: SearchModalProps) {
                               e.stopPropagation();
                               handleAskAI(result);
                             }}
-                            className="flex items-center gap-1 px-2 py-0.5 rounded bg-[#6366f1]/15 border border-[#6366f1]/30 hover:bg-[#6366f1]/25 text-[#818cf8] text-[9px] font-bold"
+                            className="flex items-center gap-1 px-2 py-0.5 rounded bg-primary/15 border border-primary/30 hover:bg-primary/25 text-primary text-[9px] font-bold"
                           >
                             <Sparkles className="w-2.5 h-2.5" />
                             Ask AI
@@ -297,11 +297,11 @@ export default function SearchModal({ repoId, onClose }: SearchModalProps) {
 
                     {/* Bottom Selected Action Bar (Only shows when selected) */}
                     {isSelected && (
-                      <div className="flex items-center justify-between px-3 py-1.5 border-t border-outline-variant bg-[#6366f1]/5 text-[10px] text-on-surface-variant font-mono">
+                      <div className="flex items-center justify-between px-3 py-1.5 border-t border-outline-variant bg-primary/5 text-[10px] text-on-surface-variant font-mono">
                         <span>Navigate or click options to interact</span>
                         <button
                           onClick={() => handleAskAI(result)}
-                          className="flex items-center gap-1 text-[#818cf8] font-bold"
+                          className="flex items-center gap-1 text-primary font-bold"
                         >
                           Send to QA Chat
                           <CornerDownLeft className="w-2.5 h-2.5" />

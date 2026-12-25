@@ -354,6 +354,7 @@ export default function CreditStatusPanel({
         {/* Primary: Browse repos */}
         <button
           type="button"
+          className="btn-brand"
           onClick={() => {
             router.push(`/dashboard/${user?.id || ""}`);
           }}
@@ -369,18 +370,7 @@ export default function CreditStatusPanel({
             fontSize: 15,
             fontWeight: 700,
             cursor: "pointer",
-            color: "white",
-            background: "linear-gradient(to bottom, #4a50c5, #00b08a)",
-            boxShadow:
-              "0 8px 24px rgba(74,80,197,0.3), inset 0 2px 1px rgba(255,255,255,0.35), inset 0 -2px 2px rgba(0,0,0,0.2)",
-            transition: "all 200ms ease",
           }}
-          onMouseEnter={(e) =>
-            (e.currentTarget.style.transform = "translateY(-2px)")
-          }
-          onMouseLeave={(e) =>
-            (e.currentTarget.style.transform = "translateY(0)")
-          }
         >
           <FolderGit2 size={18} />
           <span>Browse My Repositories</span>

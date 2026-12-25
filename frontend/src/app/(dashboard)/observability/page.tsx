@@ -240,14 +240,11 @@ export default function ObservabilityDashboard() {
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-6 border-b border-outline-variant">
         <div>
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-gradient-to-tr from-[#4a50c5]/20 to-[#00b08a]/20 border border-[#4a50c5]/30 text-primary">
-              <Activity className="h-6 w-6 text-primary animate-pulse" />
-            </div>
             <div>
-              <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-on-surface flex items-center gap-3">
-                Observability & Telemetry
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#00b08a]/10 text-[#00b08a] border border-[#00b08a]/30">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#00b08a] animate-ping" />
+              <h1 className="text-3xl leading-tight tracking-[-0.03em] text-on-surface flex items-center gap-3">
+                Observability
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-secondary/10 text-secondary border border-secondary/30">
+                  <span className="h-1.5 w-1.5 rounded-full bg-secondary animate-ping" />
                   Engine Live
                 </span>
               </h1>
@@ -273,7 +270,7 @@ export default function ObservabilityDashboard() {
                 onClick={() => setDays(opt.value)}
                 className={`px-3 py-1.5 rounded-md font-medium transition-all ${
                   days === opt.value
-                    ? "bg-primary text-on-primary shadow-sm"
+                    ? "bg-surface-high text-on-surface"
                     : "text-on-surface-variant hover:text-on-surface"
                 }`}
               >
@@ -314,9 +311,8 @@ export default function ObservabilityDashboard() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Card 1: AI Operations & Cost */}
         <div className="relative overflow-hidden rounded-2xl p-5 bg-surface-container-low border border-outline-variant hover:border-primary/40 transition-all duration-300 shadow-sm group">
-          <div className="absolute top-0 right-0 w-28 h-28 bg-gradient-to-bl from-primary/10 to-transparent pointer-events-none rounded-bl-full" />
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium uppercase tracking-wider text-on-surface-variant">AI Pipeline Volume</span>
+            <span className="text-xs font-medium text-on-surface-variant">AI Pipeline Volume</span>
             <div className="p-2 rounded-lg bg-primary/10 text-primary">
               <Sparkles className="h-4 w-4" />
             </div>
@@ -340,11 +336,10 @@ export default function ObservabilityDashboard() {
         </div>
 
         {/* Card 2: End-to-End Latency */}
-        <div className="relative overflow-hidden rounded-2xl p-5 bg-surface-container-low border border-outline-variant hover:border-[#00b08a]/40 transition-all duration-300 shadow-sm group">
-          <div className="absolute top-0 right-0 w-28 h-28 bg-gradient-to-bl from-[#00b08a]/10 to-transparent pointer-events-none rounded-bl-full" />
+        <div className="relative overflow-hidden rounded-2xl p-5 bg-surface-container-low border border-outline-variant hover:border-secondary/40 transition-all duration-300 shadow-sm group">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium uppercase tracking-wider text-on-surface-variant">Avg Latency (E2E)</span>
-            <div className="p-2 rounded-lg bg-[#00b08a]/10 text-[#00b08a]">
+            <span className="text-xs font-medium text-on-surface-variant">Avg Latency (E2E)</span>
+            <div className="p-2 rounded-lg bg-secondary/10 text-secondary">
               <Zap className="h-4 w-4" />
             </div>
           </div>
@@ -357,7 +352,7 @@ export default function ObservabilityDashboard() {
               <span className="px-1.5 py-0.5 rounded bg-surface-container font-mono text-[11px] text-primary">
                 RAG: {aiStats ? aiStats.avg_retrieval_ms.toFixed(0) : 0}ms
               </span>
-              <span className="px-1.5 py-0.5 rounded bg-surface-container font-mono text-[11px] text-[#00b08a]">
+              <span className="px-1.5 py-0.5 rounded bg-surface-container font-mono text-[11px] text-secondary">
                 LLM: {aiStats ? aiStats.avg_llm_ms.toFixed(0) : 0}ms
               </span>
             </div>
@@ -366,10 +361,9 @@ export default function ObservabilityDashboard() {
 
         {/* Card 3: RAG & Pipeline Reliability */}
         <div className="relative overflow-hidden rounded-2xl p-5 bg-surface-container-low border border-outline-variant hover:border-primary/40 transition-all duration-300 shadow-sm group">
-          <div className="absolute top-0 right-0 w-28 h-28 bg-gradient-to-bl from-primary/10 to-transparent pointer-events-none rounded-bl-full" />
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium uppercase tracking-wider text-on-surface-variant">RAG Retention Efficiency</span>
-            <div className="p-2 rounded-lg bg-[#00b08a]/10 text-[#00b08a]">
+            <span className="text-xs font-medium text-on-surface-variant">RAG Retention Efficiency</span>
+            <div className="p-2 rounded-lg bg-secondary/10 text-secondary">
               <ShieldCheck className="h-4 w-4" />
             </div>
           </div>
@@ -390,9 +384,8 @@ export default function ObservabilityDashboard() {
 
         {/* Card 4: Host Storage & Clone Cache */}
         <div className="relative overflow-hidden rounded-2xl p-5 bg-surface-container-low border border-outline-variant hover:border-primary/40 transition-all duration-300 shadow-sm group">
-          <div className="absolute top-0 right-0 w-28 h-28 bg-gradient-to-bl from-amber-500/10 to-transparent pointer-events-none rounded-bl-full" />
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium uppercase tracking-wider text-on-surface-variant">Clone Cache & Disk</span>
+            <span className="text-xs font-medium text-on-surface-variant">Clone Cache & Disk</span>
             <div className="p-2 rounded-lg bg-amber-500/10 text-amber-500">
               <HardDrive className="h-4 w-4" />
             </div>
@@ -482,19 +475,19 @@ export default function ObservabilityDashboard() {
               {/* Latency Percentile Badges */}
               <div className="grid grid-cols-3 gap-3 pt-2">
                 <div className="p-3 rounded-xl bg-surface-container border border-outline-variant/60">
-                  <div className="text-[11px] uppercase tracking-wider text-on-surface-variant">P50 (Median)</div>
+                  <div className="text-[11px] text-on-surface-variant">P50 (Median)</div>
                   <div className="text-lg font-bold font-mono text-on-surface mt-1">
                     {aiData?.percentiles ? aiData.percentiles.p50_ms.toFixed(0) : "0"} ms
                   </div>
                 </div>
                 <div className="p-3 rounded-xl bg-surface-container border border-outline-variant/60">
-                  <div className="text-[11px] uppercase tracking-wider text-on-surface-variant">P95 Latency</div>
+                  <div className="text-[11px] text-on-surface-variant">P95 Latency</div>
                   <div className="text-lg font-bold font-mono text-amber-500 mt-1">
                     {aiData?.percentiles ? aiData.percentiles.p95_ms.toFixed(0) : "0"} ms
                   </div>
                 </div>
                 <div className="p-3 rounded-xl bg-surface-container border border-outline-variant/60">
-                  <div className="text-[11px] uppercase tracking-wider text-on-surface-variant">P99 Tail</div>
+                  <div className="text-[11px] text-on-surface-variant">P99 Tail</div>
                   <div className="text-lg font-bold font-mono text-rose-500 mt-1">
                     {aiData?.percentiles ? aiData.percentiles.p99_ms.toFixed(0) : "0"} ms
                   </div>
@@ -509,7 +502,7 @@ export default function ObservabilityDashboard() {
                     Vector RAG: {aiStats ? aiStats.avg_retrieval_ms.toFixed(0) : 0}ms
                   </span>
                   <span className="flex items-center gap-1.5">
-                    <span className="h-2.5 w-2.5 rounded-full bg-[#00b08a]" />
+                    <span className="h-2.5 w-2.5 rounded-full bg-secondary" />
                     LLM Synthesis: {aiStats ? aiStats.avg_llm_ms.toFixed(0) : 0}ms
                   </span>
                 </div>
@@ -525,7 +518,7 @@ export default function ObservabilityDashboard() {
                     }}
                   />
                   <div
-                    className="h-full bg-[#00b08a] transition-all duration-500"
+                    className="h-full bg-secondary transition-all duration-500"
                     style={{
                       width: `${
                         aiStats && aiStats.avg_latency_ms > 0
@@ -717,7 +710,7 @@ export default function ObservabilityDashboard() {
                         ? "bg-rose-500"
                         : (storageStats?.disk_used_percent || 0) > 70
                         ? "bg-amber-500"
-                        : "bg-[#00b08a]"
+                        : "bg-secondary"
                     }`}
                     style={{ width: `${storageStats?.disk_used_percent || 0}%` }}
                   />
@@ -736,7 +729,7 @@ export default function ObservabilityDashboard() {
                   <Database className="h-5 w-5 text-secondary" />
                   PostgreSQL Connectivity
                 </h3>
-                <span className="inline-flex items-center gap-1 text-xs text-[#00b08a] font-medium">
+                <span className="inline-flex items-center gap-1 text-xs text-secondary font-medium">
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   {systemData?.database.connected !== false ? "Connected" : "Disconnected"}
                 </span>
@@ -754,7 +747,7 @@ export default function ObservabilityDashboard() {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-on-surface-variant">Server Status:</span>
-                  <span className="font-medium text-[#00b08a] uppercase">
+                  <span className="font-medium text-secondary uppercase">
                     {systemData?.status || "HEALTHY"}
                   </span>
                 </div>
@@ -783,7 +776,7 @@ export default function ObservabilityDashboard() {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-on-surface-variant">Status:</span>
-                  <span className="font-medium text-[#00b08a]">Persistent & Active</span>
+                  <span className="font-medium text-secondary">Persistent & Active</span>
                 </div>
               </div>
             </div>
@@ -898,7 +891,7 @@ export default function ObservabilityDashboard() {
                         >
                           <td className="p-3.5">
                             {isSuccess ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#00b08a]/10 text-[#00b08a] border border-[#00b08a]/20">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-secondary/10 text-secondary border border-secondary/20">
                                 <CheckCircle2 className="h-3 w-3" />
                                 200 OK
                               </span>
@@ -919,7 +912,7 @@ export default function ObservabilityDashboard() {
                             <div className="flex items-center gap-1.5 font-mono text-[11px]">
                               <span className="text-primary">{trace.latency_retrieval_ms.toFixed(0)}ms</span>
                               <span className="text-on-surface-variant/40">/</span>
-                              <span className="text-[#00b08a]">{trace.latency_llm_ms.toFixed(0)}ms</span>
+                              <span className="text-secondary">{trace.latency_llm_ms.toFixed(0)}ms</span>
                             </div>
                           </td>
                           <td className="p-3.5 font-mono text-on-surface-variant">
@@ -927,7 +920,7 @@ export default function ObservabilityDashboard() {
                           </td>
                           <td className="p-3.5">
                             {trace.highlight_hit ? (
-                              <span className="text-[#00b08a] font-semibold">Hit</span>
+                              <span className="text-secondary font-semibold">Hit</span>
                             ) : (
                               <span className="text-on-surface-variant/60">—</span>
                             )}
@@ -948,7 +941,7 @@ export default function ObservabilityDashboard() {
                             <td colSpan={8} className="p-5 border-t border-outline-variant/40">
                               <div className="space-y-3">
                                 <div>
-                                  <div className="text-[11px] uppercase tracking-wider font-semibold text-on-surface-variant mb-1">
+                                  <div className="text-[11px] font-semibold text-on-surface-variant mb-1">
                                     Original User Question
                                   </div>
                                   <div className="p-3 rounded-lg bg-surface border border-outline-variant font-mono text-xs text-on-surface select-all">
@@ -958,7 +951,7 @@ export default function ObservabilityDashboard() {
 
                                 {trace.rewritten_question && trace.rewritten_question !== trace.question && (
                                   <div>
-                                    <div className="text-[11px] uppercase tracking-wider font-semibold text-on-surface-variant mb-1">
+                                    <div className="text-[11px] font-semibold text-on-surface-variant mb-1">
                                       Rewritten / HyDE Expanded Query
                                     </div>
                                     <div className="p-3 rounded-lg bg-surface border border-outline-variant text-xs text-on-surface-variant leading-relaxed">
@@ -969,7 +962,7 @@ export default function ObservabilityDashboard() {
 
                                 {trace.error && (
                                   <div>
-                                    <div className="text-[11px] uppercase tracking-wider font-semibold text-rose-500 mb-1">
+                                    <div className="text-[11px] font-semibold text-rose-500 mb-1">
                                       Pipeline Failure Diagnostics
                                     </div>
                                     <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-500 font-mono text-xs">
