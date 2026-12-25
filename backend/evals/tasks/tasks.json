@@ -1,0 +1,288 @@
+[
+ {
+  "repo": "pallets/click",
+  "issue": 2110,
+  "pr": 3896,
+  "base_sha": "ac0e297ec2d7d78455a7d18ce306996e668c4a85",
+  "title": "`testing.CliRunner.invoke` cannot pass `color` for Context instantiation",
+  "body": "## TL;DR\r\n\r\n[`click.testing.CliRunner.invoke`](https://click.palletsprojects.com/en/8.0.x/api/?highlight=color#click.testing.CliRunner.invoke) and [`click.Context`](https://click.palletsprojects.com/en/8.0.x/api/?highlight=color#click.Context) signatures shares a common `color` parameter.\r\n\r\nSo [when the former call the later](https://github.com/pallets/click/blob/0c85d80b07742b9f9ed4d583d694c37fce1d1292/src/click/testing.py#L408) via [`click.BaseCommand.main`](https://click.palletsprojects.com/en/8.0.x/api/?highlight=extra#click.BaseCommand.main), that command's `main()` cannot get a `color` parameter in its `**extra` (because it has been consumed by `click.testing.CliRunner.invoke`).\r\n\r\n## Description\r\n\r\nI'm in the middle of developing a set of extensions for Click under the name [`click-extra`](https://github.com/kdeldycke/click-extra). It involves a lot of colouring helpers. In my testing suite I need to simulate a command that will end up having its default context's `color` property initialized to user's liking.\r\n\r\nFor that I need the `**extra` dictionnary of [`click.testing.CliRunner.invoke`](https://click.palletsprojects.com/en/8.0.x/api/?highlight=color#click.testing.CliRunner.invoke) to contain a `\"color\": \"my_custom_value\"` item. The problem is that `invoke()` method redefine itself the `color` property. Which means its signature consume my default value and is never appended to the `**extra` dictionary of the original command's `main()` call.\r\n\r\n## Current behavior\r\n\r\nThe current implementation allows for the `invoke` command to specify the color rendering of the output:\r\n\r\n```python\r\nimport click\r\nfrom click.testing import CliRunner\r\n\r\n\r\nrunner = CliRunner()\r\n\r\n\r\n@click.command()\r\n@click.pass_context\r\ndef my_cli(ctx):\r\n    click.echo(click.style(\"It works!\", fg=\"blue\"))\r\n    click.echo(f\"Context.color = {ctx.color!r}\")\r\n\r\n\r\ndef test_vanilla_invokation():\r\n\r\n    # Default invokation strip colors, no context influence.\r\n    result = runner.invoke(my_cli)\r\n    assert result.exit_code == 0\r\n    assert \"It works!\" in result.output\r\n    assert \"Context.color = None\" in result.output\r\n\r\n    # Force results to strip colors, no context influence.\r\n    result = runner.invoke(my_cli, color=False)\r\n    assert result.exit_code == 0\r\n    assert \"It works!\" in result.output\r\n    assert \"Context.color = None\" in result.output\r\n\r\n    # Force results to keep colors, no context influence.\r\n    result = runner.invoke(my_cli, color=True)\r\n    assert result.exit_code == 0\r\n    assert \"\\x1b[34mIt works!\\x1b[0m\" in result.output\r\n    assert \"Context.color = None\" in result.output\r\n```\r\n\r\nNotice how it does not have any influence on the command's context.\r\n\r\n## Expected behavior\r\n\r\nI'm looking to have an influence on the command context. Here is what I expect `invoke()` would allow me to do:\r\n\r\n```python\r\ndef test_context_color_initialization():\r\n\r\n    extra = {\"color\": \"my_custom_value\"}\r\n\r\n    # Default invokation strip colors, no context influence.\r\n    result = runner.invoke(my_cli, **extra)\r\n    assert result.exit_code == 0\r\n    assert \"It works!\" in result.output\r\n    assert \"Context.color = None\" in result.output\r\n\r\n    # Force results to strip colors, no context influence.\r\n    result = runner.invoke(my_cli, color=False, **extra)\r\n    assert result.exit_code == 0\r\n    assert \"It works!\" in result.output\r\n    assert \"Context.color = 'my_custom_value'\" in result.output\r\n\r\n    # Force results to keep colors, no context influence.\r\n    result = runner.invoke(my_cli, color=True, **extra)\r\n    assert result.exit_code == 0\r\n    assert \"\\x1b[34mIt works!\\x1b[0m\" in result.output\r\n    assert \"Context.color = 'my_custom_value'\" in result.output\r\n```\r\n\r\nOf course it doesn't work as `invoke()` ends up with 2 values for `color`, and is thus unable to pass one of them in the form of `my_cli.main(color=\"my_custom_value\")` for context instanciation.\r\n\r\n## Environment\r\n\r\n- Python version:\r\n    ```shell-session\r\n    $ python\r\n    Python 3.9.7 (defa",
+  "files": [
+   "src/click/testing.py"
+  ]
+ },
+ {
+  "repo": "pallets/click",
+  "issue": 3822,
+  "pr": 3858,
+  "base_sha": "7944461a80b780d060899c8835acab3c273a04a6",
+  "title": "`click.Path` should be generic on `path_type`",
+  "body": "Click 8.5.0 made `click.prompt` and `click.ParamType` generic, so the return type of `click.prompt` is now normally clever enough to reveal the actual type of the value as converted from raw input.\n\nHowever, `click.Path` has a `path_type` parameter to which the input is converted, but  that information is not reflected in the return type of `click.Path.convert`, so it's always typed as `str | bytes | os.PathLike[str]`, regardless of the value of `path_type`.\n\n```python\n# mre.py\nimport pathlib\n\nfrom typing_extensions import assert_type\n\nimport click\n\nmy_type = click.Path(file_okay=False, path_type=pathlib.Path)\npath = click.prompt(\"Enter a name\", type=my_type)\n\n# expected: pathlib.Path, actual: str | bytes | os.PathLike[str]\nassert_type(path, pathlib.Path)\n```\n\nI checked the above MRE with mypy and pyright, as well as ty for completeness, on a local clone of the repo @ `main`:\n\n```console\n$ uv run mypy mre.py\nmre.py:12: error: Expression is of type \"str | bytes | PathLike[str]\", not \"Path\"  [assert-type]\n    assert_type(path, pathlib.Path)\n    ^\nFound 1 error in 1 file (checked 1 source file)\n```\n\n```console\n$ uv run pyright mre.py\nWARNING: there is a new pyright version available (v1.1.408 -> v1.1.411).\nPlease install the new version or set PYRIGHT_PYTHON_FORCE_VERSION to `latest`\n\n/Users/edgarramirez/Contrib/pallets/click/mre.py\n  /Users/edgarramirez/Contrib/pallets/click/mre.py:12:13 - error: \"assert_type\" mismatch: expected \"Path\" but received \"str | bytes | PathLike[str]\" (reportAssertTypeFailure)\n1 error, 0 warnings, 0 informations\n```\n\n```console\n$ uv run ty check mre.py\nerror[type-assertion-failure]: Argument does not have asserted type `Path`\n  --> mre.py:12:1\n   |\n12 | assert_type(path, pathlib.Path)\n   | ^^^^^^^^^^^^----^^^^^^^^^^^^^^^\n   |             |\n   |             Inferred type is `str | bytes | PathLike[str]`\ninfo: `Path` and `str | bytes | PathLike[str]` are not equivalent types\n\nFound 1 diagnostic\n```\n\nI expect the return type of `click.prompt` to match the `path_type` value passed to `click.Path`.\n\nEnvironment:\n\n- Python version: 3.14\n- Click version: 8.5.0\n",
+  "files": [
+   "src/click/types.py"
+  ]
+ },
+ {
+  "repo": "pallets/click",
+  "issue": 3802,
+  "pr": 3818,
+  "base_sha": "cbb5b2df1ee3492115f8c2ee5cbb09e2271fc714",
+  "title": "`KeyboardInterrupt` during `click.prompt()` can race",
+  "body": "## Bug\n\nWhen a user uses Ctrl-C during `click.prompt()`, this may cause an unhandled exception. Seen during CI on an Ubuntu 22.04 arm github runner. The same test on Ubuntu 22.04 x64, macOS arm, Windows x64/arm succeeded. This is likely to be a race that doesn't pop up every time\n\n```\n    | --- tty: Ctrl+C aborts at a prompt ---\n    | spawn /home/runner/work/ethstaker-deposit-cli/ethstaker-deposit-cli/ethstaker_deposit-cli-c082a10-linux-arm64/deposit --language english --ignore_connectivity generate-mnemonic\n    | Please choose the language of the mnemonic word list [1. \u7b80\u4f53\u4e2d\u6587, 2. \u7e41\u9ad4\u4e2d\u6587, 3. \u010de\u0161tina, 4. English, 5. Fran\u00e7ais, 6. Italiano, 7. \u65e5\u672c\u8a9e, 8. \ud55c\uad6d\uc5b4, 9. Portugu\u00eas, 10. Espa\u00f1ol]:  [english]: ^CTraceback (most recent call last):\n    |   File \"click/core.py\", line 1490, in main\n    |   File \"click/core.py\", line 1968, in invoke\n    |   File \"click/core.py\", line 1300, in make_context\n    |   File \"click/core.py\", line 1311, in parse_args\n    |   File \"click/core.py\", line 2686, in handle_parse_result\n    |   File \"click/core.py\", line 3508, in consume_value\n    |   File \"ethstaker_deposit/utils/click.py\", line 62, in prompt_for_value\n    |   File \"click/core.py\", line 3372, in prompt_for_value\n    |   File \"click/termui.py\", line 218, in prompt\n    |   File \"click/termui.py\", line 201, in prompt_func\n    | click.exceptions.Abort\n    | \n    | During handling of the above exception, another exception occurred:\n    | \n    | Traceback (most recent call last):\n    |   File \"deposit.py\", line 128, in <module>\n    |   File \"deposit.py\", line 121, in run\n    |   File \"click/core.py\", line 1569, in __call__\n    |   File \"click/core.py\", line 1532, in main\n    |   File \"click/utils.py\", line 337, in echo\n    |   File \"click/_compat.py\", line 509, in should_strip_ansi\n    |   File \"click/_compat.py\", line 578, in isatty\n    | KeyboardInterrupt\n    | [PYI-3853:ERROR] Failed to execute script 'deposit' due to unhandled exception!\n    | \n    | [TEST FAIL] Unexpected EOF while waiting for: Aborted\n```\n\n## Replication\n\nProbably a `click.prompt()` with Ctrl-C on a slower machine, run often enough to eventually trigger this race condition. In our case it was the free github `ubuntu-22.04-arm` runner.\n\n## Expected\n\nclick handles the KeyboardInterrupt exception gracefully, regardless of timing or architecture.\n\nEnvironment:\n\n- Python version: 3.14\n- Click version: 8.4.2\n",
+  "files": [
+   "src/click/core.py"
+  ]
+ },
+ {
+  "repo": "pallets/click",
+  "issue": 2582,
+  "pr": 3780,
+  "base_sha": "420c8fb44eeadb537cae69d2fee3796e808558dd",
+  "title": "The `edit` utility does not work on Windows for Visual Studio Code",
+  "body": "A new editor tab opens with the temporary file but the file is immediately deleted. To reproduce:\r\n\r\n1. Install Visual Studio Code\r\n2. Set the `EDITOR` environment variable to `code`\r\n\r\nEnvironment:\r\n\r\n- Python version: 3.11\r\n- Click version: 8.1.6\r\n",
+  "files": [
+   "src/click/termui.py"
+  ]
+ },
+ {
+  "repo": "pallets/click",
+  "issue": 2869,
+  "pr": 3781,
+  "base_sha": "2103e157683c5e4cadc8ee1838df526a54bde9a4",
+  "title": "Support pathlib.Path in edit filename",
+  "body": "Would you welcome a PR to avoid this?\n\n```\nArgument of type \"Path\" cannot be assigned to parameter \"filename\" of type \"str | None\" in function \"edit\"\n  Type \"Path\" is not assignable to type \"str | None\"\n    \"Path\" is not assignable to \"str\"\n    \"Path\" is not assignable to \"None\"Pylance[reportArgumentType](https://github.com/microsoft/pyright/blob/main/docs/configuration.md#reportArgumentType)\n```\n\nEasy workaround with:\n```py\nclick.edit(filename=str(export_common.path))\n```\n\nbut would be nice if didn't need `str`.",
+  "files": [
+   "src/click/_termui_impl.py",
+   "src/click/termui.py"
+  ]
+ },
+ {
+  "repo": "pallets/click",
+  "issue": 3571,
+  "pr": 3769,
+  "base_sha": "8b44edfff7d9a6c895fa804148c16b3a0bc9efb5",
+  "title": "`click.progressbar` doesn't show full completion when using `show_pos=True` combined with `update_min_steps`",
+  "body": "Using a `click.progressbar` with:\n- `update_min_steps` which isn't a divisor of `length`\n- `show_pos=True`\n\nwon't show full completion at the end. This can be reproduced as follows:\n\n```python\nimport time\n\nimport click\n\nwith click.progressbar(\n    range(20),\n    show_pos=True,\n    update_min_steps=7,\n) as bar:\n    for i in bar:\n        time.sleep(0.1)\n```\n\nwith (final) output in the terminal\n\n```text\n  [####################################]  14/20          \n```\n\n**Expected behaviour**: I had expected the output to show `20/20` at the end.\nThis would be consistent with the default percentage formatting, as can be seen by commenting the line `show_pos=True` and re-running the reproduction:\n\n```text\n  [####################################]  100%          \n```\n\nEnvironment:\n\n- Python version: tested with 3.12.3 and 3.14.3\n- Click version: 8.4.1\n",
+  "files": [
+   "src/click/_termui_impl.py"
+  ]
+ },
+ {
+  "repo": "pallets/click",
+  "issue": 2626,
+  "pr": 2630,
+  "base_sha": "0d69b6ce8b25fe31ea580c608adb8e45df3805bb",
+  "title": "Make ProgressBar type available in public interface",
+  "body": "\r\n`mypy` considers function `click.progressbar()` as generic with type parameter `V`: https://github.com/pallets/click/blob/ca5e1c3d75e95cbc70fa6ed51ef263592e9ac0d0/src/click/termui.py#L287-L303\r\n\r\nIn most cases type parameter `V` will be inferred from `iterable` function parameter:\r\n\r\n```python\r\nfrom typing import reveal_type\r\n\r\nimport click\r\n\r\nwith click.progressbar([1, 2, 3]) as bar:\r\n    reveal_type(bar) # Revealed type is \"click._termui_impl.ProgressBar[builtins.int]\"\r\n```\r\n\r\nHowever,  if `iterable` parameter is not specified (or if it's empty list), type parameter `V` cannot be inferred: \r\n\r\n```python\r\nimport click\r\n\r\nwith click.progressbar(length=1) as bar:\r\n    pass\r\n```\r\n\r\n```\r\n$ mypy mypy_click/__init__.py \r\nmypy_click/__init__.py:3: error: Need type annotation for \"bar\"  [var-annotated]\r\n```\r\n\r\nThis issue can be solved with manually specified type parameter:\r\n\r\n```python\r\nimport click\r\n\r\nwith click.progressbar[int](length=1) as bar:\r\n    pass\r\n```\r\nUnfortunately, this doesn't work for functions:\r\n\r\n```\r\n$ mypy mypy_click/\r\nmypy_click/__init__.py:3: error: Type application is only supported for generic classes  [misc]\r\n```\r\n\r\nAnother way to fix this is specify type for variable `bar`:\r\n\r\n```python\r\nfrom typing import cast\r\n\r\nimport click\r\nfrom click._termui_impl import ProgressBar\r\n\r\nwith cast(ProgressBar[int], click.progressbar(length=1)) as bar:\r\n    pass\r\n\r\n# or\r\n\r\nwith click.progressbar(length=1) as bar: # type: ProgressBar[int]\r\n    pass\r\n``` \r\n\r\nBut in this case `ProgressBar` is imported as not a part of public interface.\r\n\r\nSo, I think `ProgressBar` *type* should be a part of the public interface. Maybe it should not\r\nbe exported directly like class, because users should use `click.progressbar()` function instead.\r\nPublic `ProgressBar` type can be defined as [protocol](https://peps.python.org/pep-0544/) and `click.progressbar()` just returns its implementation.\r\n\r\nEnvironment:\r\n\r\n- Python version: 3.11.5\r\n- Click version: 8.1.7\r\n- Mypy version: 1.6.1",
+  "files": [
+   "src/click/termui.py"
+  ]
+ },
+ {
+  "repo": "pallets/flask",
+  "issue": 6093,
+  "pr": 6096,
+  "base_sha": "514fc6b3e8402e4c646d5284e97a4f0ab50a7c4b",
+  "title": "IPv6 addresses parsed incorrectly because of `.partition(\":\")`?",
+  "body": "Hi, I checked the code and saw that two places use `.partition(\":\")` on addresses, and IPv6 addresses contain \":\".\n\nThis breaks 1. `session_transaction` value setting, and 2. `Flask.run()` if `SERVER_NAME` is set. I've already prepared two tests that fail, you can use them to reproduce:\n\n1. In `test_testing.py`\n```\ndef test_session_transaction_ipv6(app):\n    base_url = \"http://[::1]:8000/\"\n    client = app.test_client()\n\n    @app.get(\"/\")\n    def index():\n        return str(flask.session.get(\"value\"))\n\n    with client.session_transaction(base_url=base_url) as sess:\n        sess[\"value\"] = 42\n\n    assert client.get(\"/\", base_url=base_url).text == \"42\"\n```\n\n2. Add one case to `test_run_from_config`\n```\n(None, None, \"[::1]:8080\", \"::1\", 8080),\n```\n\nIs this known and intended? I could send the patches for these two places.",
+  "files": [
+   "src/flask/app.py",
+   "src/flask/testing.py"
+  ]
+ },
+ {
+  "repo": "pallets/flask",
+  "issue": 3193,
+  "pr": 6133,
+  "base_sha": "3596b1ab61cea85edb8970e83ff61daa073facf8",
+  "title": "Flask Session variable not available in threads",
+  "body": "For example of passing via a Queue that does not work. https://github.com/HourGlss/FlaskSSE/blob/master/sse/sse.py\r\n\r\n### Expected Behavior\r\nSession is a global variable\r\n\r\n### Actual Behavior\r\nWhen passed via a queue the keys and associated values are dropped. When attempting to access globally, no keys are available even if they had been added by endpoints\r\n\r\n### Environment\r\n\r\n* Python version: 3.7\r\n* Flask version: Default install\r\n* Werkzeug version: Default install\r\n",
+  "files": [
+   "src/flask/sansio/scaffold.py"
+  ]
+ },
+ {
+  "repo": "pallets/flask",
+  "issue": 5916,
+  "pr": 5917,
+  "base_sha": "d3b78fd18a8d9e224cb9ef58a23cec9b1ffc9ce9",
+  "title": "`provide_automatic_options` is weird",
+  "body": "While dealing with trying to detect duplicate routes in https://github.com/pallets/werkzeug/issues/3105, I ran into an issue with Flask, which adds `OPTIONS` to every single rule by default.\n\nI started looking into Flask's `provide_automatic_options` feature, and it's just weird.\n\n- Why is there a `PROVIDE_AUTOMATIC_OPTIONS` config? What benefit is there to turning `OPTIONS` off at all, let alone configuring it for a given deployment.\n- Flask adds `OPTIONS` to every route, then has a check that runs on dispatching _every_ request to see if the method was `OPTIONS` and `provide_automatic_options` was enabled for the rule. Performing this check for every request seems wasteful, as opposed to adding an actual rule and endpoint so that the routing that's already happening handles it.\n    - But adding a rule is also sort of bad, as it results in a bunch of duplicate rules since Flask has no way to know what other rules have already been added. This can be caught with Werkzeug 3.2, and doesn't cause problems in earlier versions, but it's still annoying.\n- `provide_automatic_options` can be set as an attribute on the view function. There are some other attributes that are barely documented as well, such as `required_methods`. This is presumably mostly for `View` classes, but works on functions too, making type annotations unhelpful.\n- If `PROVIDE_AUTOMATIC_OPTIONS` is disabled (not the default), the logic for the `provide_automatic_options` argument and attribute doesn't work correctly to _enable_ it, it only works for _disabling_.\n- The tests for this were incomplete and had some issues. Some other tests were revealed to be adding duplicate rules as well. \n\nAt a minimum I've fixed the enabling issue. I've also got a change that registers a route and view for options instead of using special dispatch logic. We should also consider deprecating the config.",
+  "files": [
+   "src/flask/sansio/app.py"
+  ]
+ },
+ {
+  "repo": "pallets/flask",
+  "issue": 5895,
+  "pr": 5898,
+  "base_sha": "eb58d862cc4a8f31a369b6e9ad1724e9e642f13f",
+  "title": "change default redirect code to 303",
+  "body": "Flask and Werkzeug `redirect` currently defaults to a [302](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/302). Routing uses [307](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/307) since that preserves method consistently. We didn't change the `redirect` default to 307, since that would break the common pattern of \"GET form, POST form, redirect to GET result\", ending up doing \"POST result\" instead. [303](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/303) seems designed exactly for this pattern, so that a redirect always results in a GET, instead of preserving the method or only rewriting it sometimes. [HTMX actually calls this out about Flask.](https://hypermedia.systems/htmx-patterns/#:~:text=cleaner%2E-,A,resource)\n\nI don't _think_ there would actually be a problem switching to 303 as the default. It would still do the expected thing for basic page redirects and form submission redirects. I would be really surprised if anyone was relying on the 302 behavior of only converting POST and nothing else. I don't even remember that being the behavior when we were switching to 307, and I would have switched to 303 instead of leaving 302 then if I had known about it.",
+  "files": [
+   "src/flask/helpers.py",
+   "src/flask/sansio/app.py"
+  ]
+ },
+ {
+  "repo": "pallets/flask",
+  "issue": 5816,
+  "pr": 5899,
+  "base_sha": "9b74a90dd3c47f792734823e8793ac36f38bc4dd",
+  "title": "deprecate `should_ignore_error`",
+  "body": "This was added in f1918093ac70d589a4d67af0d77140734c06c13d as part of the original code to keep the context around for use in the debugger, tests, etc. It was not part of a PR, and there's no linked issue or explanation on why it was added.\n\nThe intention seems to be to allow ignoring certain errors during debugging, so that cleanup is still run immediately. That's not how context preservation works anymore.  It also causes the exception to not be passed to teardown handlers, but there doesn't seem to be any reason to hide that, and handlers can already choose what to do if they're passed an error.\n\nThe method is only documented in the API, not in any other pages. There's no test for it. I have a feeling this isn't used. It results in an extra function call every single request, only to always return false. This can be deprecated then removed.",
+  "files": [
+   "src/flask/app.py",
+   "src/flask/sansio/app.py"
+  ]
+ },
+ {
+  "repo": "pallets/flask",
+  "issue": 5815,
+  "pr": 5818,
+  "base_sha": "adf363679da2d9a5ddc564bb2da563c7ca083916",
+  "title": "pass context internally instead of using contextvars",
+  "body": "Currently, there are a bunch of different methods on the `Flask` class that run to dispatch each request. Many of these access `request` and other context proxies. We should update them to pass the `AppContext` everywhere instead. This is more convenient after #5812 with only one context object instead of two. As @pgjones pointed out in #5229, not having to access the contextvar is a significant speedup to ASGI Quart, although it doesn't appear to affect WSGI Flask as much. Perhaps if we were serving with greenlets and so contexts were switching more, it would be more noticeable in Flask too.\n\nThe obvious problem is that it is a breaking change to the signatures of all these methods. I'm unsure how many methods are affected, but I'm also unsure how many projects are even subclassing `Flask` to override any of the methods. The fact that the methods are public seems unintentional, compared to the much more common ways of configuring and customizing an app.\n\nWe could continue to support both signatures, showing a deprecation warning for the old one, by adding some detection to `Flask.__init__`. This would add some amount of time during app setup, but wouldn't affect runtime performance of the app.\n\n---\n\nAnother idea I had for the future was to have `@route` and other decorators inspect the signature of the decorated function, to allow injecting `request`, `app`, etc. if users would rather use that pattern than import the proxies. Having the request object directly available in all the dispatch methods would make this more straightforward. User code would be able to choose what pattern they want, the current proxy pattern would never be deprecated for user code.\n",
+  "files": [
+   "src/flask/app.py",
+   "src/flask/ctx.py",
+   "src/flask/templating.py"
+  ]
+ },
+ {
+  "repo": "pallets/werkzeug",
+  "issue": 3356,
+  "pr": 3357,
+  "base_sha": "44be63c264ad63ac36fff2d8610086a609c629a8",
+  "title": "UnicodeDecodeError when null in request.args",
+  "body": "When accessing `request.args` a `UnicodeDecodeError` can be raised if one of the args contains a null character. Here's the production exception that found this bug:\n\n```python\nException on / [GET]\nTraceback (most recent call last):\n  File \"/opt/wakatime/current/.venv/lib/python3.14/site-packages/flask/app.py\", line 1511, in wsgi_app\n    response = self.full_dispatch_request()\n  File \"/opt/wakatime/current/.venv/lib/python3.14/site-packages/flask/app.py\", line 919, in full_dispatch_request\n    rv = self.handle_user_exception(e)\n  File \"/opt/wakatime/current/.venv/lib/python3.14/site-packages/flask/app.py\", line 915, in full_dispatch_request\n    rv = self.preprocess_request()\n  File \"/opt/wakatime/current/.venv/lib/python3.14/site-packages/flask/app.py\", line 1291, in preprocess_request\n    rv = self.ensure_sync(before_func)()\n  File \"/opt/wakatime/current/wakatime/view_utils.py\", line 22, in before_request\n    utils.get_original_referrer(request)\n    ~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^\n  File \"/opt/wakatime/current/wakatime/utils.py\", line 730, in get_original_referrer\n    if not orig_referrer and request.args.get(\"ref\"):\n                             ^^^^^^^^^^^^\n  File \"/opt/wakatime/current/.venv/lib/python3.14/site-packages/werkzeug/utils.py\", line 100, in __get__\n    value = self.fget(obj)  # type: ignore\n  File \"/opt/wakatime/current/.venv/lib/python3.14/site-packages/werkzeug/sansio/request.py\", line 173, in args\n    self.query_string.decode(),\n    ~~~~~~~~~~~~~~~~~~~~~~~~^^\nUnicodeDecodeError: 'utf-8' codec can't decode byte 0xff in position 24: invalid start byte\n```\n\nAccessing `request.args.get(\"ref\")` triggers the bug when null characters are in the url arg.\n\nEnvironment:\n\n- Python version: Python 3.14.0\n- Werkzeug version: 3.1.9\n",
+  "files": [
+   "src/werkzeug/sansio/request.py"
+  ]
+ },
+ {
+  "repo": "pallets/werkzeug",
+  "issue": 3342,
+  "pr": 3347,
+  "base_sha": "67851024f747d71bc6614fc2d8ca4d7a8d558290",
+  "title": "Watchdog 7.x breaks reloader",
+  "body": "Watchdog version is not pinned to v6 so now that v7 has been released reloader gets broken.\n\nI think the issue comes from this breaking change:\n> [core] Changed pattern matching mechanism from using path.match() to path.full_match(). Users must update patterns to glob-like syntax: e.g., *.py to **/*.py.\n\nChangelog reference: https://github.com/gorakhargosh/watchdog/blob/master/changelog.rst#700\n\n\nReplicate:\n1. Install `werkzeug[watchdog]==3.1.9`\n2. Run `run_simple(\"127.0.0.1\", 5000, app, use_reloader=True, reloader_type=\"watchdog\")`\n3. Update a .py file\n4. With watchdog v6 this is where you see reloader note in the logs, but with v7 there is nothing\n\n\nExpected behavior:\nI expect reloader to work on `.py` file change but it doesn't work with watchdog 7.x.\n\n\nEnvironment:\n\n- Python version: 3.14\n- Werkzeug version: 3.1.9\n\n\n---\n\nThe quickest solution is to pin watchdog to `<7` to stop it from braking on new installations.\nThat is obviously not future proof so next step would be the code update to `patterns=[\"**/*.py\", \"**/*.pyc\", \"**/*.zip\"]` and pin watchdog to `>=7`.But I think that might be a braking change for werkzeug because of `extra_files` and `exclude_patterns` which I have no idea how they work.",
+  "files": [
+   "src/werkzeug/_reloader.py"
+  ]
+ },
+ {
+  "repo": "pallets/werkzeug",
+  "issue": 3320,
+  "pr": 3335,
+  "base_sha": "665e760ca6325a348ce03e5cf780b17e4be01848",
+  "title": "Move header and body checks to sans-IO `Response`",
+  "body": "Similar to `apply_conditions` and `apply_range`, add a `_prepare_response` method to remove headers and body based on request method or response status code. That's currently handled during `get_wsgi_headers` and `get_app_iter`, which is specific to WSGI. But it doesn't do any IO (it clears the body, but that's not a read or write to the stream), so it could be a method on the sans-IO base `Response`.\n\nIt seems like most WSGI and ASGI servers handle this, but given that it's not part of the spec we can't safely assume that all do, some might assume the app does it. Also, `Response.from_app` and some other utilities can run another WSGI app internally, so it's probably better to produce a \"valid\" response in that case.\n\nThe method would be private, to be called by the response class at the start of `get_wsgi_response` and whatever the ASGI equivalent would be.",
+  "files": [
+   "src/werkzeug/wrappers/response.py",
+   "src/werkzeug/wsgi.py"
+  ]
+ },
+ {
+  "repo": "pallets/werkzeug",
+  "issue": 3318,
+  "pr": 3327,
+  "base_sha": "0819a2a9b262aceab39d19ef30f3824d6048daf4",
+  "title": "`Response.location` and `content_location` should use `iri_to_uri`",
+  "body": "They currently store strings, then call `iri_to_uri` in `get_wsgi_headers`. And that's only done for WSGI, so sans-IO/ASGI doesn't get it. Instead, they should always be stored as URIs, and accessed as IRIs.\n\nNo other headers are \"fixed\" in `get_wsgi_headers`. `Response.headers` is considered \"raw\" values, where it's the responsibility of the code setting it to set a valid value. That's what the properties provide: set a Python value, get the right encoded header value.",
+  "files": [
+   "src/werkzeug/sansio/response.py",
+   "src/werkzeug/utils.py",
+   "src/werkzeug/wrappers/response.py"
+  ]
+ },
+ {
+  "repo": "pallets/werkzeug",
+  "issue": 3328,
+  "pr": 3329,
+  "base_sha": "456407ae4201661b14f726e1409db185418b6df7",
+  "title": "dev server doesn't close response iterable when client resets connection",
+  "body": "If the client resets the connection while the dev server is sending a response, the response iterable's `close()` is never called. With `send_file` this leaves the file open, and you get `ResourceWarning: unclosed file` later. Under `pytest -W error` that fails an unrelated test. I see it in browser tests when a page closes while an asset is still downloading.\n\n```python\nimport socket\nimport struct\nimport threading\nimport time\n\nfrom werkzeug.serving import make_server\n\n\nclass Body:\n    def __iter__(self):\n        for _ in range(1000):\n            yield b\"x\" * 65536\n\n    def close(self):\n        print(\"closed\")\n\n\ndef app(environ, start_response):\n    start_response(\"200 OK\", [(\"Content-Type\", \"text/plain\")])\n    return Body()\n\n\nserver = make_server(\"127.0.0.1\", 0, app)\nthreading.Thread(target=server.serve_forever, daemon=True).start()\n\nsock = socket.create_connection((\"127.0.0.1\", server.port))\nsock.sendall(b\"GET / HTTP/1.1\\r\\nHost: localhost\\r\\n\\r\\n\")\nsock.recv(4096)\n# close with RST instead of FIN\nsock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack(\"ii\", 1, 0))\nsock.close()\ntime.sleep(1)\nserver.shutdown()\n```\n\nExpected: `closed` is printed.\n\nActual: nothing is printed (10 of 10 runs).\n\nCause: `write()` fails with the reset, then the `finally` block in `run_wsgi` drains the socket before closing the iterable. The socket is readable because of the reset, so `self.rfile.read(10_000_000)` raises `ConnectionResetError`, which skips `selector.close()` and `application_iter.close()`.\n\nhttps://github.com/pallets/werkzeug/blob/85dd69bda8f7591089ded638b67d57cf496676fb/src/werkzeug/serving.py#L343-L371\n\nCatching `OSError` around that read and breaking out of the loop fixes it. I have that change with a test, and can open a PR against `stable` if that works for you.\n\nEnvironment:\n\n- Python version: 3.12.10 (macOS arm64)\n- Werkzeug version: 3.1.9 (same code on `main`)\n",
+  "files": [
+   "src/werkzeug/_internal.py",
+   "src/werkzeug/serving.py"
+  ]
+ },
+ {
+  "repo": "pallets/werkzeug",
+  "issue": 3301,
+  "pr": 3322,
+  "base_sha": "ed82ed5e8c37f34b04a5910d58200c40b866605f",
+  "title": "Deprecate `FileWrapper`",
+  "body": "It seems to be a less efficient way to iterate over a file rather than just iterating over it directly. It's only yielding 8 kB chunks at a time. The intention of `wsgi.file_wrapper` in WSGI is to expose more efficient file sending from the operating system. The key is optional, our `wrap_file` function is allowed to return the file unchanged if it's not set.",
+  "files": [
+   "src/werkzeug/wsgi.py"
+  ]
+ },
+ {
+  "repo": "honojs/hono",
+  "issue": 5782,
+  "pr": 5788,
+  "base_sha": "05f8894e83777af6346356f73aa6c06d9c2e8859",
+  "title": "jsx/dom: #5779 made list updates slower (a full scan and a Set per apply, and lost inlining in applyNodeObject)",
+  "body": "### What version of Hono are you using?\n\n5.0.3 (main at e85c476c)\n\n### What runtime/platform is your app running on? (with version if possible)\n\nBrowser, `hono/jsx/dom` (Chrome 159, Windows 11)\n\n### What steps can reproduce the bug?\n\nRender a keyed list of 1,000 rows in a `<tbody>` with `hono/jsx/dom` and hooks (the `hono` app of js-framework-benchmark), then append 1,000 rows, select a row, or remove a row.\n\nSince #5779 (2b07503c), `applyNodeObject()` does this for every element with children that is applied:\n\n1. `findChildNodeIndex(childNodes, (c) => c === nextNode)` scans all the child nodes even when `nextNode` is `undefined` (the previous code returned at once). For an element, `node.nN` is its sibling, so it is never one of its own children either.\n2. `new Set(next.map(...))` builds an array and a Set of all the children, every time.\n\nFor the table body of 1,000 rows, that is applied on every update.\n\n### What is the expected behavior?\n\nThe same offsets as #5779 computes, without the work in the common case.\n\n### What do you see instead?\n\n`2b07503c~1` vs `2b07503c`, the js-framework-benchmark hooks app in Chrome, script time of each operation measured in the page (median, n = 50, the builds measured in turns):\n\n| operation | 2b07503c / 2b07503c~1 |\n| --- | --- |\n| append 1,000 rows | 1.071 (95% CI 1.049\u20131.086) |\n| select a row | 1.03\u20131.05 |\n| remove a row | 1.03\u20131.05 |\n| replace 1,000 rows | 1.02\u20131.03 |\n\nThe added work itself is about 35 \u00b5s per apply for the 1,000-row body, which accounts for select and remove. Append slows down by about 0.35 ms, 10 times that. With timers in the renderer, only +0.07 ms of it is in the offset computation; the rest is in the loop that appends the rows, whose code did not change. It is not the GC: it stays with a fixed 64 MB young generation (`--min-semi-space-size=64 --max-semi-space-size=64`). It is V8's inlining: with `--max-inlined-bytecode-size-cumulative=8000` it goes away. The closures and calls added to the large `applyNodeObject()` use up its inlining budget once the earlier updates have made them hot, and the callees in the loop are no longer inlined. (It shows only after such updates, e.g. not when only creating and appending on a fresh page.)\n\n### Additional information\n\nThis keeps the offsets of #5779, and passes the tests including the two added by #5779:\n\n```diff\n+// The index of the first of the child nodes that are elements of `next`. It is usually the first\n+// element of `next`, at the head of the child nodes. Only otherwise, e.g. after a reorder or after\n+// the siblings before them, look for all of them.\n+const findFirstChildIndex = (\n+  childNodes: NodeListOf<ChildNode>,\n+  next: Node[]\n+): number | undefined => {\n+  const first = next.find((n) => n.tag !== HONO_PORTAL_ELEMENT && n.e)?.e\n+  if (!first) {\n+    return\n+  }\n+  if (childNodes[0] === first) {\n+    return 0\n+  }\n+  const elements = new Set<ChildNode | false | undefined>(\n+    next.map((n) => n.tag !== HONO_PORTAL_ELEMENT && n.e)\n+  )\n+  return findChildNodeIndex(childNodes, (c) => elements.has(c))\n+}\n@@ const applyNodeObject = ...\n     const nextNode = findInsertBefore(node.nN)\n-    const offsetByNextNode = findChildNodeIndex(childNodes, (c) => c === nextNode)\n-    const nextElements = new Set<ChildNode | false | undefined>(\n-      next.map((n) => n.tag !== HONO_PORTAL_ELEMENT && n.e)\n-    )\n-    const offsetByFirstChild = findChildNodeIndex(childNodes, (c) => nextElements.has(c))\n+    // The next node is one of the child nodes only if it is a child of the container. It is not for\n+    // an element, whose next node is its sibling, nor without a next node: do not look for it then.\n+    const offsetByNextNode =\n+      nextNode?.parentNode === container\n+        ? findChildNodeIndex(childNodes, (c) => c === nextNode)\n+        : undefined\n+    const offsetByFirstChild = findFirstChildIndex(childNodes, next)\n```\n\nOn top of 2b07503c it brings append, select, remove and update back to the level before #5779 (appe",
+  "files": [
+   "src/jsx/dom/render.ts"
+  ]
+ },
+ {
+  "repo": "honojs/hono",
+  "issue": 5777,
+  "pr": 5781,
+  "base_sha": "e85c476c9122ce509be4d42e0f0500d45df02597",
+  "title": "ParsedJSONValue is not exported, so declaration emit inlines it and can fail with TS7056",
+  "body": "### What version of Hono are you using?\n\n4.13.24 (also 4.13.26 and 4.13.27)\n\n### What runtime/platform is your app running on? (with version if possible)\n\nNode.js 24, TypeScript 6 with `declaration: true` (project references, `tsc -b`)\n\n### What steps can reproduce the bug?\n\n#5705 fixed #5692 by ending a recursive `JSONParsed` with `ParsedJSONValue`, but `ParsedJSONValue` is declared without `export` in `dist/types/utils/types.d.ts`:\n\n```ts\ntype ParsedJSONValue = JSONPrimitive | {\n  [key: string]: ParsedJSONValue;\n} | ParsedJSONValue[];\n```\n\nWhen an app's route types reach that terminator (a handler that returns `c.json()` of a value with a recursive JSON field), and the package that builds the app emits declarations, TypeScript can't name the type in the emitted `.d.ts`. It inlines the structure at every use instead. In a large app with an inferred route schema (the `AppType` pattern for `hc`), that overflows:\n\n```\nerror TS7056: The inferred type of this node exceeds the maximum length the compiler will serialize. An explicit type annotation is needed.\n```\n\n### What is the expected behavior?\n\nThe declaration emit refers to `ParsedJSONValue` by name and compiles, as it does when the type is exported.\n\n### What do you see instead?\n\nTS7056 on the function that builds the app and on a route group. Adding `export` to `ParsedJSONValue` (a one-word patch) fixes it, with no other changes.\n\n### Additional information\n\nExporting the type from `hono/utils/types`, as `JSONValue` and `JSONPrimitive` already are, would let declaration emit reference it.\n",
+  "files": [
+   "build/fixtures/declaration-emit/index.ts",
+   "src/utils/types.ts"
+  ]
+ },
+ {
+  "repo": "honojs/hono",
+  "issue": 5755,
+  "pr": 5766,
+  "base_sha": "aa9467bcdbb4fc82e2b94c12d6d7cf2692c432d6",
+  "title": "Pattern Router will match the `//foo` handler when \"/foo\" path",
+  "body": "### What version of Hono are you using?\n\n5.0.2\n\n### What runtime/platform is your app running on? (with version if possible)\n\nNode 26.15.0\n\n### What steps can reproduce the bug?\n\n1. add path what contains `//` to PatternRouter\n2. run match one slash path\n3. match that path and that handler.\n\nfor reproduce , this code.\n```\nconst { PatternRouter } = require('hono/router/pattern-router')\nconst patternRouter = new PatternRouter()\npatternRouter.add('GET', '//foo', () => {\n  console.log('//foo')\n})\nconsole.log(patternRouter.match('GET', '//foo')[0])\nconsole.log(patternRouter.match('GET', '/foo')[0])\n```\n\n### What is the expected behavior?\n\nthat code should output\n```\n[ [ [Function (anonymous)], [Object: null prototype] {} ] ]\n[ ]\n```\ni.e. only two slash path is matched, not one.\n\n### What do you see instead?\n\n```\n[]\n[ [ [Function (anonymous)], [Object: null prototype] {} ] ]\n```\nit match one slash path\n\n### Additional information\n\nRegexpRouter, TrieRouter, LinearRouter will not match `/foo` and `//foo` handlear. ",
+  "files": [
+   "src/router/pattern-router/router.ts"
+  ]
+ },
+ {
+  "repo": "honojs/hono",
+  "issue": 5760,
+  "pr": 5767,
+  "base_sha": "aa9467bcdbb4fc82e2b94c12d6d7cf2692c432d6",
+  "title": "proxy(): a request with `Expect: 100-continue` fails with 500 on Node.js",
+  "body": "### What version of Hono are you using?\n\n5.0.3 (also 5.0.2)\n\n### What runtime/platform is your app running on? (with version if possible)\n\nNode.js v22.23.5 with @hono/node-server 2.1.12. Other runtimes not tested.\n\n### What steps can reproduce the bug?\n\nStart this server:\n\n```ts\nimport { serve } from '@hono/node-server'\nimport { Hono } from 'hono'\nimport { proxy } from 'hono/proxy'\n\nconst origin = new Hono()\norigin.all('*', async (c) => c.text(`origin got ${c.req.method}, ${(await c.req.text()).length} bytes\\n`))\nserve({ fetch: origin.fetch, port: 3001 })\n\nconst app = new Hono()\n// \"Default behavior (recommended for untrusted clients)\" from the Proxy Helper page\napp.all('/a/*', (c) => proxy(`http://localhost:3001${c.req.path}`, c.req))\n// \"Complicated usage\" from the Proxy Helper page\napp.all('/b/*', (c) =>\n  proxy(`http://localhost:3001${c.req.path}`, {\n    ...c.req,\n    headers: {\n      ...c.req.header(),\n      'X-Forwarded-Host': c.req.header('host'),\n      Authorization: undefined,\n    },\n  })\n)\nserve({ fetch: app.fetch, port: 3000 })\n```\n\nThen:\n\n```sh\ncurl -i -d hello http://localhost:3000/a/x                              # 200\ncurl -i -H 'Expect: 100-continue' -d hello http://localhost:3000/a/x    # 500\nhead -c 2097152 /dev/zero > 2mb.bin\ncurl -i --data-binary @2mb.bin http://localhost:3000/a/x                # 500 (curl 8.5.0 adds Expect itself for large bodies)\n```\n\n### What is the expected behavior?\n\nThe request is proxied. `Expect` is answered by the server that receives the request, so it should not be forwarded to the origin.\n\n### What do you see instead?\n\n`500 Internal Server Error`. The server logs:\n\n```\nTypeError: fetch failed\n  [cause]: NotSupportedError: expect header not supported\n    code: 'UND_ERR_NOT_SUPPORTED'\n```\n\n### Additional information\n\n`expect` is not in the list of request headers that `proxy()` removes, and Node's `fetch` rejects it.\n\nA related case in the same area: #5622 (fixed by #5640) made `proxy()` drop `Transfer-Encoding` and `Keep-Alive` from the final request headers, but a `Connection` header passed through the `headers` option is still forwarded. With the \"Complicated usage\" form (route `/b` above, `headers: { ...c.req.header() }`) this returns 500, although the Proxy Helper page says that by default `proxy()` ignores the `Connection` header:\n\n```sh\ncurl -i -H 'Connection: keep-alive, x-foo' http://localhost:3000/a/x    # 200\ncurl -i -H 'Connection: keep-alive, x-foo' http://localhost:3000/b/x    # 500 (InvalidArgumentError: invalid connection header)\n```\n\nRemoving `expect`, and applying the `Connection` handling to the final request headers as is already done for `transfer-encoding` and `keep-alive`, would cover both.\n\n---\n_Generated by [Claude Code](https://claude.ai/code)_",
+  "files": [
+   "src/helper/proxy/index.ts"
+  ]
+ },
+ {
+  "repo": "honojs/hono",
+  "issue": 5778,
+  "pr": 5779,
+  "base_sha": "aa9467bcdbb4fc82e2b94c12d6d7cf2692c432d6",
+  "title": "`hono/jsx/dom`: focus is lost when an item is added to a list followed by a sibling",
+  "body": "### What version of Hono are you using?\n\n5.0.3\n\n### What runtime/platform is your app running on? (with version if possible)\n\nBrowser (Chromium 160, Firefox 162, WebKit 27.2)\n\n### What steps can reproduce the bug?\n\nPut a sibling element after a component that returns multiple elements.\n\n```tsx\nimport { render } from 'hono/jsx/dom'\nimport { signal } from 'hono/jsx/signal'\n\nconst items = signal([1, 2])\nconst add = () => {\n  items.value = [...items.value, items.value.length + 1]\n}\n\nconst List = () => (\n  <>\n    {items.value.map((n) => (\n      <button key={n} onClick={add}>\n        {n}\n      </button>\n    ))}\n  </>\n)\n\nrender(\n  <p>\n    <List />\n    <span>after</span>\n  </p>,\n  document.getElementById('root')!\n)\n```\n\nMove the focus to the first button with the Tab key, and press Enter.\n\n### What is the expected behavior?\n\nA button is added, and the focus stays on the button you pressed.\n\n### What do you see instead?\n\nA button is added, but the focus moves to `<body>`.\n\n### Additional information\n\n- It does not happen without `<span>after</span>`.\n- The cause is in `applyNodeObject()`. If there is a sibling after the list, it starts placing the elements from the position of that sibling. So the elements that are already in the right place are inserted again with `insertBefore()`.\n- I fixed it by following the node at the next position, instead of counting the index. I also added tests: https://github.com/ashunar0/hono/commit/a396f0d9375df1d3d531d544a5cfdb2a64da689c\n",
+  "files": [
+   "src/jsx/dom/render.ts"
+  ]
+ },
+ {
+  "repo": "honojs/hono",
+  "issue": 5572,
+  "pr": 5750,
+  "base_sha": "292f7462a2e2e4469110469f2428227413eaafa5",
+  "title": "AWS Lambda streamHandle does not cancel the response after a writable failure",
+  "body": "### What version of Hono are you using?\n\nHono 4.13.13 and `@hono/aws-lambda` 1.0.1, investigated at upstream commit `5ca49b0720755c585c9a9835f0a479ceea36fb52`.\n\n### What runtime/platform is your app running on?\n\nNode.js 22.23.2 with a mocked Lambda response-stream interface. This reproduces a destination writable failure; it does **not** establish the behavior of an actual AWS client disconnect.\n\n### What steps can reproduce the bug?\n\nWith those package versions installed, run this as `repro.mjs` using `node repro.mjs`:\n\n```js\nimport { Writable } from 'node:stream'\nimport { Hono } from 'hono'\nimport { streamText } from 'hono/streaming'\nimport { streamHandle } from '@hono/aws-lambda'\n\nglobalThis.awslambda = {\n  streamifyResponse: (handler) => handler,\n  HttpResponseStream: { from: (stream) => stream },\n}\n\nlet aborted = 0\nconst app = new Hono()\napp.get('/', (c) =>\n  streamText(c, async (stream) => {\n    stream.onAbort(() => { aborted++ })\n    for (let i = 0; i < 10 && !stream.aborted; i++) {\n      await stream.write('x')\n      await stream.sleep(1)\n    }\n  })\n)\n\nconst event = {\n  version: '2.0', routeKey: '$default', rawPath: '/', rawQueryString: '',\n  headers: { host: 'example.test' }, body: null, isBase64Encoded: false,\n  requestContext: { domainName: 'example.test', http: { method: 'GET' } },\n}\nconst destination = new Writable({\n  write(_chunk, _encoding, callback) {\n    callback(new Error('destination closed'))\n  },\n})\nawait streamHandle(app)(event, destination, {})\nawait new Promise((resolve) => setTimeout(resolve, 30))\nconsole.log('after destination failure', { aborted, destroyed: destination.destroyed })\n\nconst response = await app.request('/')\nawait response.body.cancel()\nawait new Promise((resolve) => setTimeout(resolve, 0))\nconsole.log('after direct response cancellation', { aborted })\n```\n\nThe equivalent test was run against this commit's source with Node's TypeScript import hooks rather than the published package imports above. Its actual output was `failed writable {\"aborted\":0,\"produced\":2,\"destroyed\":true,\"errors\":[\"Error processing request: Error: destination closed\"]}` followed by `direct body cancel {\"aborted\":1}`. The number of chunks produced is timing-dependent; the cancellation difference is the point of the reproduction.\n\n### What is the expected behavior?\n\nWhen the destination writable fails, stop consuming and cancel the Web response body so the streaming helper's `onAbort` callback can run, as it does when that body is canceled directly.\n\n### What do you see instead?\n\n`streamHandle` logs the write error and the destination is destroyed, but `aborted` remains `0`. Its `readWebStream` async generator passes chunks to `pipeline` without canceling the underlying Web reader when the destination fails. A separate Node pipeline control confirmed that destruction of a destination does not cancel a Web reader hidden in such a manual generator.\n\n### Additional information\n\nThis differs from #5333 / #5351, which address backpressure and waiting for completion, rather than source cancellation on destination failure. No code change or regression test is proposed here. The source-level reproduction passed as a command; controller-supplied TypeScript and unrelated router-test checks exited 0. The package-import example above was not separately run from npm packages.\n\nPrepared with AI assistance (Devin); the source behavior, command output, and open/closed duplicate searches were independently checked.\n\n<!-- software-factory:22f1a7535396a4572810 -->\n",
+  "files": [
+   "adapters/aws-lambda/src/handler.ts"
+  ]
+ }
+]
