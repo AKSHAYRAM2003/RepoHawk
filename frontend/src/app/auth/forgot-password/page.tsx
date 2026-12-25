@@ -100,7 +100,7 @@ export default function ForgotPasswordPage() {
           </div>
 
           <div className="text-center space-y-1">
-            <h1 className="text-2xl font-extrabold text-on-surface tracking-tight">Forgot password?</h1>
+            <h1 className="font-sans text-3xl font-normal text-on-surface tracking-[-0.025em]">Forgot password?</h1>
             <p className="text-on-surface-variant text-sm">Enter your email and we'll send you a reset code</p>
           </div>
 
@@ -131,7 +131,7 @@ export default function ForgotPasswordPage() {
             <button
               type="submit"
               disabled={loading || !isLoaded}
-              className="w-full h-12 rounded-xl bg-gradient-to-r from-[#4a50c5] to-[#00b08a] text-white font-bold text-sm hover:shadow-lg active:scale-[0.98] transition-all disabled:opacity-50"
+              className="w-full h-12 rounded-full landing-cta text-white font-medium text-sm hover:shadow-lg active:scale-[0.98] transition-all disabled:opacity-50"
             >
               {loading ? "Sending code..." : "Send reset code"}
             </button>
@@ -157,7 +157,7 @@ export default function ForgotPasswordPage() {
           className="space-y-6"
         >
           <div className="text-center space-y-1">
-            <h1 className="text-2xl font-extrabold text-on-surface tracking-tight">Reset your password</h1>
+            <h1 className="font-sans text-3xl font-normal text-on-surface tracking-[-0.025em]">Reset your password</h1>
             <p className="text-on-surface-variant text-sm">
               We sent a verification code to <span className="text-on-surface font-semibold">{email}</span>
             </p>
@@ -233,7 +233,7 @@ export default function ForgotPasswordPage() {
             <button
               type="submit"
               disabled={loading || !isLoaded}
-              className="w-full h-12 rounded-xl bg-gradient-to-r from-[#4a50c5] to-[#00b08a] text-white font-bold text-sm hover:shadow-lg active:scale-[0.98] transition-all disabled:opacity-50"
+              className="w-full h-12 rounded-full landing-cta text-white font-medium text-sm hover:shadow-lg active:scale-[0.98] transition-all disabled:opacity-50"
             >
               {loading ? "Resetting password..." : "Reset password"}
             </button>
@@ -267,13 +267,13 @@ export default function ForgotPasswordPage() {
           </div>
 
           <div className="space-y-1">
-            <h1 className="text-2xl font-extrabold text-on-surface tracking-tight">Password reset complete</h1>
+            <h1 className="font-sans text-3xl font-normal text-on-surface tracking-[-0.025em]">Password reset complete</h1>
             <p className="text-on-surface-variant text-sm">Your password has been successfully updated.</p>
           </div>
 
           <button
             onClick={() => router.push("/")}
-            className="w-full h-12 rounded-xl bg-gradient-to-r from-[#4a50c5] to-[#00b08a] text-white font-bold text-sm hover:shadow-lg active:scale-[0.98] transition-all"
+            className="w-full h-12 rounded-full landing-cta text-white font-medium text-sm hover:shadow-lg active:scale-[0.98] transition-all"
           >
             Continue to RepoHawk
           </button>
