@@ -1,94 +1,165 @@
 "use client";
 
-import React from "react";
+import { useRef, useState } from "react";
+import { motion, useScroll, useTransform, type MotionValue } from "framer-motion";
+import { FileCode, ScanSearch, Sparkles } from "lucide-react";
+import MacWindow from "./MacWindow";
+import SectionHeading from "./SectionHeading";
+import ShowcaseVideo from "./ShowcaseVideo";
 
-const features = [
+const STATEMENT =
+  "RepoHawk draws its map from the code itself. Every link names the file that proves it. AI describes the parts, but it cannot add one.";
+
+const FEATURES = [
   {
-    title: "Connect Repo",
-    description:
-      "Grant access to your codebase with one click. We analyze the structure without storing your proprietary logic.",
-    icon: "rebase",
-    color: "text-primary",
-    badgeBg: "bg-primary/10 border-primary/20",
-    glow: "shadow-[0_0_20px_rgba(191,194,255,0.1)] hover:shadow-[0_0_32px_rgba(191,194,255,0.2)]",
-    accent: "group-hover:border-primary/30",
+    video: "chat",
+    window: "repohawk / chat",
+    title: "Ask how something works",
+    text: "RepoHawk searches the repository, opens the files that matter, and shows you each step before it answers. Open the same files and check it yourself.",
+    alt: "Someone asks what happens if a background job disappears. RepoHawk searches the code, answers that the export looks finished, and shows line 356 of app/models.py.",
   },
   {
-    title: "AI Analysis",
-    description:
-      "Our specialized LLM reads and understands your architecture, extracting nodes, edges, and dependencies instantly.",
-    icon: "computer",
-    color: "text-secondary",
-    badgeBg: "bg-secondary/10 border-secondary/20",
-    glow: "shadow-[0_0_20px_rgba(82,221,180,0.1)] hover:shadow-[0_0_32px_rgba(82,221,180,0.2)]",
-    accent: "group-hover:border-secondary/30",
+    video: "scout",
+    window: "repohawk / scout",
+    startAt: 2.9,
+    title: "Plan a change before you make it",
+    text: "Paste a task or an issue. Scout investigates and comes back with the files to change, what could break, and the tests to add. It never edits your code.",
+    alt: "Scout takes the task \u201cAdd rate limiting to login\u201d, checks four files, and returns what to change, what could break and which test to add.",
   },
   {
-    title: "Interact & Edit",
-    description:
-      "Manipulate the generated diagrams directly as your UI. Drag, connect, and prompt to refactor your actual code.",
-    icon: "ink_pen",
-    color: "text-tertiary",
-    badgeBg: "bg-tertiary/10 border-tertiary/20",
-    glow: "shadow-[0_0_20px_rgba(190,194,255,0.08)] hover:shadow-[0_0_32px_rgba(190,194,255,0.15)]",
-    accent: "group-hover:border-tertiary/30",
+    video: "blind-spots",
+    window: "repohawk / blind spots",
+    title: "Find the code you don\u2019t know yet",
+    text: "Some files matter more than others. RepoHawk picks out the ones you haven\u2019t shown you understand and asks one question at a time, with an answer the code can prove. Only you see your results.",
+    alt: "A question about get_progress() is answered correctly. The line of code that proves it appears, and the App box turns from amber to green.",
   },
 ];
 
-export default function Features() {
+const PROMISES = [
+  { icon: ScanSearch, title: "Read from the code", text: "Imports, routes and manifests decide which parts exist." },
+  { icon: FileCode, title: "Proof on every link", text: "Open the file behind a connection and check it." },
+  { icon: Sparkles, title: "AI only describes", text: "It names and explains the parts it is given." },
+];
+
+function Word({ children, progress, range }: { children: string; progress: MotionValue<number>; range: [number, number] }) {
+  const opacity = useTransform(progress, range, [0.45, 1]);
   return (
-    <section className="mt-20 mx-4 md:mx-10 lg:mx-20 rounded-[40px] relative overflow-hidden border border-primary/20 dark:border-white/10 hover:dark:border-white/20 bg-surface-container-lowest/80 dark:bg-white/[0.03] shadow-2xl backdrop-blur-2xl transition-all duration-300">
-      
-      {/* Interactive Ambient Gradient */}
-      <div className="absolute top-0 right-0 w-[400px] h-[400px] bg-primary/15 dark:bg-[#4a50c5]/25 blur-[100px] rounded-full pointer-events-none" />
-      <div className="absolute bottom-0 left-0 w-[300px] h-[300px] bg-secondary/15 dark:bg-[#00b08a]/25 blur-[100px] rounded-full pointer-events-none" />
+    <motion.span style={{ opacity }} className="motion-reduce:opacity-100!">
+      {children}{" "}
+    </motion.span>
+  );
+}
 
-      <div className="relative z-10 flex flex-col gap-12 px-8 py-20 lg:py-28 @container">
-        {/* Section Header */}
-        <div className="flex flex-col gap-6 text-center items-center">
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-gradient-to-b from-[#4a50c5]/10 to-[#4a50c5]/5 dark:from-white/10 dark:to-white/5 shadow-[0_4px_12px_rgba(74,80,197,0.15),inset_0_1px_1px_rgba(255,255,255,1),inset_0_-1px_1px_rgba(74,80,197,0.1)] dark:shadow-[0_4px_12px_rgba(0,0,0,0.2),inset_0_1px_1px_rgba(255,255,255,0.2),inset_0_-1px_1px_rgba(0,0,0,0.2)] border border-[#4a50c5]/20 dark:border-white/10 backdrop-blur-xl">
-            <div className="w-2 h-2 rounded-full bg-[#4a50c5] animate-pulse shadow-[0_0_8px_rgba(74,80,197,0.8)]" />
-            <h2 className="text-[#4a50c5] dark:text-[#a5acff] font-mono text-[11px] uppercase tracking-[0.15em] font-bold">
-              Product Capabilities
-            </h2>
-          </div>
-          <div className="flex flex-col gap-4">
-            <h3 className="text-on-surface text-4xl md:text-5xl lg:text-6xl font-headline font-extrabold leading-[1.1] max-w-[840px] tracking-[-0.03em]">
-              Turn your repository into a <br />
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#4a50c5] to-[#00b08a]">
-                living mental model.
-              </span>
-            </h3>
-            <p className="text-on-surface-variant text-lg font-sans max-w-2xl mx-auto opacity-80 leading-relaxed">
-              Experience diagram-driven development. Our AI extracts patterns, maps flows, and helps you ship complex features with architectural clarity.
-            </p>
-          </div>
-        </div>
+function Statement() {
+  const text = useRef<HTMLParagraphElement>(null);
+  const { scrollYProgress } = useScroll({ target: text, offset: ["start 0.85", "end 0.5"] });
+  const words = STATEMENT.split(" ");
 
-        {/* Cards Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 max-w-6xl mx-auto w-full">
-          {features.map((feature, index) => (
-            <div
-              key={index}
-              className={`group flex flex-col gap-8 rounded-[32px] bg-gradient-to-b from-white/90 to-white/50 dark:from-white/10 dark:to-white/[0.02] p-10 transition-all duration-500 hover:-translate-y-2 border border-white dark:border-white/10 hover:border-primary/20 hover:dark:border-white/20 backdrop-blur-3xl shadow-[0_16px_40px_rgba(0,0,0,0.06),inset_0_2px_0_rgba(255,255,255,0.8)] dark:shadow-[0_16px_40px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.1)] ${feature.glow} ${feature.accent}`}
-            >
-              <div className={`w-16 h-16 rounded-2xl border ${feature.badgeBg} flex items-center justify-center ${feature.color} transition-all duration-500 group-hover:scale-110 group-hover:rotate-3 shadow-inner`}>
-                <span className="material-symbols-outlined" style={{ fontSize: "32px" }}>
-                  {feature.icon}
-                </span>
-              </div>
-              <div className="flex flex-col gap-3">
-                <h4 className="text-on-surface text-2xl font-headline font-bold tracking-tight">
-                  {feature.title}
-                </h4>
-                <p className="text-on-surface-variant text-base font-normal leading-relaxed opacity-90">
-                  {feature.description}
-                </p>
-              </div>
-            </div>
+  return (
+    <section className="landing-band py-24 md:py-32">
+      <div className="mx-auto max-w-[1248px] px-6">
+        <SectionHeading label="About" title="A map you can check, not a guess" />
+        <p
+          ref={text}
+          className="mt-10 max-w-[1040px] text-2xl leading-[1.35] tracking-[-0.025em] sm:text-3xl lg:text-4xl lg:leading-[1.3]"
+        >
+          {words.map((word, i) => (
+            <Word key={i} progress={scrollYProgress} range={[i / words.length, (i + 1) / words.length]}>
+              {word}
+            </Word>
           ))}
-        </div>
+        </p>
+        <ul className="mt-14 grid gap-5 md:grid-cols-3">
+          {PROMISES.map((promise) => (
+            <li key={promise.title} className="landing-card flex gap-4 p-6">
+              <promise.icon size={24} strokeWidth={1.5} className="shrink-0 text-primary" />
+              <div>
+                <h3 className="font-sans text-lg leading-6 font-normal">{promise.title}</h3>
+                <p className="mt-1.5 text-sm leading-6 text-on-surface-variant">{promise.text}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
       </div>
     </section>
+  );
+}
+
+export default function Features() {
+  const [active, setActive] = useState(0);
+
+  return (
+    <>
+      <Statement />
+
+      <section id="features" className="mx-auto max-w-[1248px] px-6 py-24 md:pt-32">
+        <SectionHeading label="Features" title="Understand the code before you change it" />
+
+        <div className="mt-16 lg:mt-0 lg:grid lg:grid-cols-[5fr_7fr] lg:gap-20">
+          <div className="flex flex-col gap-20 lg:gap-0">
+            {FEATURES.map((feature, i) => (
+              <motion.div
+                key={feature.video}
+                onViewportEnter={() => setActive(i)}
+                viewport={{ margin: "-50% 0px -50% 0px" }}
+                className="lg:flex lg:min-h-[85vh] lg:flex-col lg:justify-center"
+              >
+                <h3
+                  className={`font-sans text-3xl leading-9 font-normal tracking-[-0.025em] text-balance transition-colors duration-500 ${active === i ? "" : "lg:text-outline"}`}
+                >
+                  {feature.title}
+                </h3>
+                <p
+                  className={`mt-4 max-w-[440px] text-base leading-6 text-pretty text-on-surface-variant transition-colors duration-500 ${active === i ? "" : "lg:text-outline"}`}
+                >
+                  {feature.text}
+                </p>
+                <p className="sr-only max-lg:hidden">{feature.alt}</p>
+                <div className="mt-8 max-w-[560px] lg:hidden">
+                  <MacWindow title={feature.window} footer="microblog">
+                    <ShowcaseVideo
+                      name={feature.video}
+                      alt={feature.alt}
+                      width={560}
+                      height={520}
+                      startAt={feature.startAt}
+                    />
+                  </MacWindow>
+                </div>
+              </motion.div>
+            ))}
+          </div>
+
+          {/* On wide screens one panel stays in place while the text scrolls past it. */}
+          <div className="hidden lg:block">
+            <div className="sticky top-20 flex h-[calc(100vh-5rem)] items-center">
+              <div className="ml-auto w-[min(100%,calc((100vh-13rem)*1.07))]">
+                <MacWindow title={FEATURES[active].window} footer="microblog">
+                  <div className="relative aspect-[560/520]">
+                    {FEATURES.map((feature, i) => (
+                      <div
+                        key={feature.video}
+                        inert={active !== i}
+                        className="absolute inset-0 transition-[clip-path] duration-700 ease-[cubic-bezier(0.65,0,0.15,1)] motion-reduce:transition-none"
+                        style={{ clipPath: i <= active ? "inset(0 0 -48px 0)" : "inset(100% 0 0 0)" }}
+                      >
+                        <ShowcaseVideo
+                          name={feature.video}
+                          alt=""
+                          width={560}
+                          height={520}
+                          active={active === i}
+                          startAt={feature.startAt}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </MacWindow>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </>
   );
 }

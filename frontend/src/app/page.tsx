@@ -1,68 +1,98 @@
-import React from "react";
-import Navbar from "@/components/landing/Navbar";
+import type { Metadata } from "next";
+import Navbar, { LogoMark } from "@/components/landing/Navbar";
 import Hero from "@/components/landing/Hero";
 import Features from "@/components/landing/Features";
 import Footer from "@/components/landing/Footer";
 import AnalyzeCTA from "@/components/landing/AnalyzeCTA";
+import SectionHeading from "@/components/landing/SectionHeading";
+import HowItWorks from "@/components/landing/HowItWorks";
+import UseCases from "@/components/landing/UseCases";
+import Faq from "@/components/landing/Faq";
+import BackToTop from "@/components/landing/BackToTop";
+import { Eye, Send, Trash2, UserRound } from "lucide-react";
+
+export const metadata: Metadata = {
+  title: "RepoHawk: see how your codebase fits together",
+  description:
+    "RepoHawk reads your repository, draws its architecture, and answers your questions by pointing to the code.",
+};
+
+const SECURITY = [
+  {
+    icon: Eye,
+    title: "Read only",
+    text: "Chat and Scout can read your files. They cannot edit, run or push them.",
+  },
+  {
+    icon: UserRound,
+    title: "Tied to your account",
+    text: "Your repositories, diagrams and chats open only when you are signed in as you.",
+  },
+  {
+    icon: Trash2,
+    title: "Delete means delete",
+    text: "Delete a repository and its copy of your code, diagrams, chats and search index go with it.",
+  },
+  {
+    icon: Send,
+    title: "What leaves the server",
+    text: "To answer questions and describe parts, pieces of your code are sent to an AI model provider, and may be logged by the tracing service used to debug answers. Do not add code that must never leave your network.",
+  },
+];
 
 export default function Home() {
   return (
-    <div className="relative flex min-h-screen w-full flex-col bg-surface text-on-surface antialiased selection:bg-primary selection:text-on-primary font-sans">
-      {/* Ambient Background Glows */}
-      <div className="pointer-events-none fixed -top-40 left-1/4 h-[600px] w-[600px] rounded-full bg-primary/10 blur-[120px]" />
-      <div className="pointer-events-none fixed top-1/3 right-0 h-[400px] w-[400px] rounded-full bg-secondary/8 blur-[120px]" />
-      <div className="pointer-events-none fixed bottom-0 left-0 h-[400px] w-[400px] rounded-full bg-tertiary/6 blur-[140px]" />
+    <div className="landing min-h-screen bg-surface font-sans text-on-surface antialiased selection:bg-primary selection:text-on-primary">
+      <Navbar />
 
-      <div className="layout-container flex h-full grow flex-col relative z-10">
-        <Navbar />
+      <main>
+        <Hero />
+        <Features />
 
-        <div className="flex-grow">
-          <Hero />
-          <Features />
+        <HowItWorks />
+        <UseCases />
 
-          {/* Bottom CTA Section - Differentiated Glass Card */}
-          <section className="mx-4 md:mx-10 lg:mx-20 my-24 relative">
-            {/* The Floating Card Container */}
-            <div className="relative overflow-hidden rounded-[40px] border border-primary/20 dark:border-white/10 hover:dark:border-white/20 bg-surface-container-lowest/80 dark:bg-white/[0.03] shadow-2xl backdrop-blur-2xl transition-all duration-300">
-              
-              {/* Vibrant Ambient Glows inside the CTA */}
-              <div className="absolute top-[-40%] right-[-10%] w-[500px] h-[500px] bg-primary/15 dark:bg-[#4a50c5]/25 blur-[100px] rounded-full pointer-events-none" />
-              <div className="absolute bottom-[-40%] left-[-10%] w-[400px] h-[400px] bg-secondary/15 dark:bg-[#00b08a]/25 blur-[100px] rounded-full pointer-events-none" />
+        <section id="security" className="landing-night py-24 text-white md:py-32">
+          <div className="mx-auto max-w-[1248px] px-6">
+            <SectionHeading
+              label="Security"
+              title="Your code stays yours"
+              lead="What RepoHawk does with a repository, in plain words."
+            />
+            <ul className="mt-14 grid gap-px overflow-hidden rounded-2xl bg-white/15 sm:grid-cols-2 lg:grid-cols-4">
+              {SECURITY.map((item) => (
+                <li key={item.title} className="bg-[#0f1636] p-7">
+                  <item.icon size={24} strokeWidth={1.5} className="text-[#5fd8bb]" />
+                  <h3 className="mt-8 font-sans text-xl leading-7 font-normal">{item.title}</h3>
+                  <p className="mt-2 text-sm leading-6 text-pretty text-white/75">{item.text}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
 
-              <div className="relative z-10 flex flex-col justify-center items-center gap-10 px-8 py-20 md:py-28 text-center">
-                
-                {/* Micro-badge */}
-                <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-gradient-to-b from-[#4a50c5]/10 to-[#4a50c5]/5 dark:from-white/10 dark:to-white/5 shadow-[0_4px_12px_rgba(74,80,197,0.15),inset_0_1px_1px_rgba(255,255,255,1),inset_0_-1px_1px_rgba(74,80,197,0.1)] dark:shadow-[0_4px_12px_rgba(0,0,0,0.2),inset_0_1px_1px_rgba(255,255,255,0.2),inset_0_-1px_1px_rgba(0,0,0,0.2)] border border-[#4a50c5]/20 dark:border-white/10 backdrop-blur-xl">
-                  <div className="w-2 h-2 rounded-full bg-[#4a50c5] animate-pulse shadow-[0_0_8px_rgba(74,80,197,0.8)]" />
-                  <span className="text-[#4a50c5] dark:text-[#a5acff] font-mono text-[11px] uppercase tracking-[0.15em] font-bold">
-                    Start your journey
-                  </span>
-                </div>
-                
-                {/* Text Content */}
-                <div className="flex flex-col gap-5">
-                  <h2 className="text-on-surface text-4xl md:text-5xl lg:text-6xl font-headline font-extrabold leading-[1.1] tracking-[-0.03em] max-w-[800px]">
-                    Ready to visualize <br className="hidden md:block" />
-                    <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#4a50c5] to-[#00b08a]">
-                      your entire architecture?
-                    </span>
-                  </h2>
-                  <p className="text-on-surface-variant text-lg md:text-xl font-sans max-w-2xl mx-auto leading-relaxed">
-                    Join thousands of engineers who ship faster by understanding their codebase with RepoHawk.
-                  </p>
-                </div>
+        <Faq />
 
-                {/* Primary Action Button Liquid Glass (Client Component) */}
-                <AnalyzeCTA />
-                
+        <section className="mx-auto max-w-[1248px] px-6 pt-20 pb-6 md:pt-24">
+          <div className="landing-night relative overflow-clip rounded-2xl px-6 py-20 text-white md:px-16 md:py-28">
+            <LogoMark plain className="landing-mark absolute -right-10 -bottom-24 hidden h-[520px] w-auto text-white/5 md:block" />
+            <div className="relative">
+              <h2 className="max-w-[560px] font-sans text-4xl leading-none font-normal tracking-[-0.025em] text-balance sm:text-5xl lg:text-6xl">
+                Start with one repository
+              </h2>
+              <p className="mt-6 max-w-[400px] text-lg leading-7 text-pretty text-white/80">
+                Pick the one you know least about and see what it looks like.
+              </p>
+              <div className="mt-8">
+                <AnalyzeCTA className="bg-white text-[#0a0a0a]" />
               </div>
             </div>
-          </section>
+          </div>
+        </section>
+      </main>
 
-        </div>
-
-        <Footer />
-      </div>
+      <Footer />
+      <BackToTop />
     </div>
   );
 }

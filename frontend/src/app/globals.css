@@ -236,3 +236,290 @@
   0%, 100% { opacity: 0.6; transform: scale(1); }
   50% { opacity: 1; transform: scale(1.05); }
 }
+
+/* ── Landing page ──────────────────────────────────────────────────────────── */
+/* A quieter, near-monochrome palette. Scoped so the workspace keeps its own. */
+.landing {
+  --color-surface: #ffffff;
+  --color-surface-container-low: #f9f8f6;
+  --color-surface-container-high: #f2ede5;
+  --color-on-surface: #0a0a0a;
+  --color-on-surface-variant: #545454;
+  --color-outline: #6f6f6f;
+  --color-outline-variant: #d5d9e2;
+  --surface: var(--color-surface);
+  --on-surface: var(--color-on-surface);
+  --on-surface-variant: var(--color-on-surface-variant);
+  --outline-variant: var(--color-outline-variant);
+  --hero-teal: #2f6d8c;
+  --hero-fade: #a9d8d2;
+  --band: #f2f4fb;
+  --card: #ffffff;
+  --card-border: #dde2f0;
+  --window-border: #bfc8e4;
+  --window-bar: #eceffa;
+}
+
+/* The mark's colours: the darker pair from Logo.png on white, the favicon's on black. */
+:root {
+  --logo-from: #3a57bb;
+  --logo-to: #00a195;
+}
+
+.dark {
+  --logo-from: #b0c4f6;
+  --logo-to: #5fd8bb;
+}
+
+.dark .landing {
+  --hero-teal: #143b4c;
+  --hero-fade: #132427;
+  --band: #171923;
+  --card: #1c1d24;
+  --card-border: #30323f;
+  --window-border: #43475c;
+  --window-bar: #232531;
+  --color-surface: #131313;
+  --color-surface-container-low: #1c1b1b;
+  --color-surface-container-high: #2a2a2a;
+  --color-on-surface: #f1efee;
+  --color-on-surface-variant: #b5b3b2;
+  --color-outline: #8f8d8c;
+  --color-outline-variant: #353534;
+}
+
+.landing :is(a, button):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+
+.landing-brand button:focus-visible,
+.landing-night :is(a, button):focus-visible,
+.landing-hero :is(a, button):focus-visible {
+  outline-color: #ffffff !important;
+}
+
+/* Deep brand navy behind the headline, easing into the page under the demo. */
+.landing-hero-bg {
+  height: 960px;
+  background:
+    radial-gradient(45% 38% at 12% 42%, rgb(99 102 241 / 0.38), transparent 70%),
+    radial-gradient(42% 36% at 88% 46%, rgb(45 196 170 / 0.3), transparent 70%),
+    linear-gradient(
+      180deg,
+      #080c1f 0,
+      #101944 300px,
+      #1c356b 540px,
+      var(--hero-teal) 680px,
+      var(--hero-fade) 810px,
+      var(--color-surface) 960px
+    );
+}
+
+.landing-band {
+  background: var(--band);
+}
+
+.landing-night {
+  background:
+    radial-gradient(40% 60% at 90% 0%, rgb(45 196 170 / 0.18), transparent 70%),
+    radial-gradient(40% 60% at 5% 100%, rgb(99 102 241 / 0.25), transparent 70%),
+    #0a0f26;
+}
+
+/* Sign in, sign up and password pages: the home hero, fading into the page the same way. */
+.landing-auth {
+  background:
+    radial-gradient(50% 40% at 12% 40%, rgb(99 102 241 / 0.4), transparent 70%),
+    radial-gradient(50% 40% at 88% 45%, rgb(45 196 170 / 0.3), transparent 70%),
+    linear-gradient(180deg, #080c1f 0, #101944 32%, #1c356b 56%, var(--hero-teal) 70%, var(--hero-fade) 84%, var(--color-surface) 100%);
+}
+
+.auth-card input {
+  background: var(--card);
+  border-color: var(--window-border);
+}
+
+.auth-card input:focus {
+  border-color: var(--color-primary);
+}
+
+.landing-progress {
+  animation: landing-progress 6s linear forwards;
+}
+
+@keyframes landing-progress {
+  from { scale: 0 1; }
+  to { scale: 1 1; }
+}
+
+/* Reading a preview, or tabbing through the steps, holds the current one. */
+.landing-steps:has(.landing-preview:hover, :focus-visible) .landing-progress {
+  animation-play-state: paused !important;
+}
+
+.landing-type {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  animation: landing-type 1s steps(34) both;
+}
+
+@keyframes landing-type {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-progress,
+  .landing-type {
+    animation: none;
+  }
+}
+
+.landing-card {
+  background: var(--card);
+  border: 1px solid var(--card-border);
+  border-radius: 16px;
+}
+
+.landing-card-lift {
+  transition: translate 0.3s, box-shadow 0.3s;
+}
+
+.landing-card-lift:hover {
+  translate: 0 -3px;
+  box-shadow: 0 18px 40px -20px rgb(20 30 80 / 0.3);
+}
+
+/* White text stays readable on both ends of this gradient. */
+.landing-cta {
+  background: linear-gradient(120deg, #3a57bb, #007d73);
+}
+
+.landing-figure {
+  background: linear-gradient(120deg, var(--logo-from), var(--logo-to));
+  background-clip: text;
+  color: transparent;
+}
+
+.landing-bar {
+  background: linear-gradient(90deg, var(--logo-from), var(--logo-to));
+}
+
+.landing-example {
+  background: var(--band);
+  border-top: 1px solid var(--card-border);
+}
+
+.landing-dot {
+  background: linear-gradient(135deg, #6d8cf0, #2dc4aa);
+}
+
+/* The app window around the hero demo: a firm edge, so it never melts into the page. */
+.landing-window {
+  background: var(--card);
+  border: 1px solid var(--window-border);
+  box-shadow:
+    0 0 0 6px rgb(255 255 255 / 0.14),
+    0 40px 80px -30px rgb(8 12 31 / 0.55);
+}
+
+.landing-window-bar {
+  background: var(--window-bar);
+  border-block: 1px solid var(--card-border);
+}
+
+.landing-window-bar:first-child {
+  border-top: 0;
+  border-radius: 15px 15px 0 0;
+}
+
+.landing-window-bar:last-child {
+  border-bottom: 0;
+  border-radius: 0 0 15px 15px;
+}
+
+/* The favicon's gradient on the words that matter. */
+.landing-accent {
+  background: linear-gradient(90deg, #b0c4f6, #5fd8bb);
+  background-clip: text;
+  color: transparent;
+}
+
+/* Keeps anchors and focused controls clear of the sticky header. */
+html:has(.landing) {
+  scroll-padding-top: 5rem;
+}
+
+/* A headline line that rises into place from behind its own edge. */
+.landing-line {
+  display: inline-block;
+  overflow: hidden;
+  padding-bottom: 0.14em;
+  margin-bottom: -0.14em;
+  vertical-align: top;
+}
+
+.landing-rule {
+  position: relative;
+}
+
+.landing-rule::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: var(--color-outline-variant);
+}
+
+@keyframes landing-line {
+  from { transform: translateY(110%); }
+}
+
+@keyframes landing-rise {
+  from { opacity: 0; transform: translateY(16px); }
+}
+
+@keyframes landing-draw {
+  from { transform: scaleX(0); }
+}
+
+@keyframes landing-drift {
+  from { transform: translateY(18%); }
+  to { transform: translateY(-6%); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.landing) {
+    scroll-behavior: smooth;
+  }
+
+  .landing-line > span {
+    display: inline-block;
+    animation: landing-line 900ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  .landing-line + .landing-line > span {
+    animation-delay: 90ms;
+  }
+
+  .landing-rise {
+    animation: landing-rise 900ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  /* Tied to scrolling where the browser supports it; still elsewhere. */
+  @supports (animation-timeline: view()) {
+    .landing-rule::before {
+      transform-origin: left;
+      animation: landing-draw linear both;
+      animation-timeline: view();
+      animation-range: entry 20% cover 45%;
+    }
+
+    .landing-mark {
+      animation: landing-drift linear both;
+      animation-timeline: view();
+    }
+  }
+}
