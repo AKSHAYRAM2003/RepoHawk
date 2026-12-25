@@ -14,6 +14,7 @@ MAX_OUTPUT_CHARS = 6_000
 class ToolOutput:
     text: str
     files: List[str] = field(default_factory=list)  # repository files this result came from
+    done: bool = False  # ends the run
 
 
 @dataclass
@@ -27,6 +28,9 @@ class Tool:
 class ToolRegistry:
     def __init__(self, tools: List[Tool]):
         self._tools = {tool.name: tool for tool in tools}
+
+    def tools(self) -> List[Tool]:
+        return list(self._tools.values())
 
     def schemas(self) -> List[dict]:
         return [
@@ -43,7 +47,9 @@ class ToolRegistry:
         try:
             parsed = tool.args.model_validate(args)
         except ValidationError as error:
-            return ToolOutput(f"Invalid arguments for {name}: {error.error_count()} error(s)")
+            # Say what to fix, without echoing the values back.
+            reasons = "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in error.errors()[:5])
+            return ToolOutput(f"Invalid arguments for {name}: {reasons}")
         try:
             output = tool.run(parsed)
         except Exception:

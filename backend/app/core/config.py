@@ -81,6 +81,7 @@ class Settings(BaseSettings):
     RATE_LIMIT_CHAT_PER_MINUTE: int = 20
     # False answers from a single search, without tools.
     CHAT_AGENT: bool = True
+    MODEL_SCOUT: str = ""  # empty uses MODEL_CHAT
     RATE_LIMIT_LOGIN_PER_WINDOW: int = 10
     RATE_LIMIT_LOGIN_WINDOW_SECONDS: int = 300
     MAX_PARSE_FILES: int = 5000

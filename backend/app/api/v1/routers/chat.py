@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from typing import Optional, List, Dict
+from app.core.friendly_errors import UNKNOWN, friendly_error
 from app.core.database import get_db
 from app.core.dependencies import get_current_user, verify_repo_owner
 from app.models.user import User
@@ -92,7 +93,8 @@ async def chat_with_codebase(
         # plain thread it expects and keeps the loop free to serve other requests.
         final_state = await asyncio.to_thread(qa_graph.invoke, initial_state)
         if "error" in final_state and final_state["error"]:
-            raise HTTPException(status_code=500, detail=final_state["error"])
+            logger.error(f"Chat failed: {final_state['error']}")
+            raise HTTPException(status_code=500, detail=UNKNOWN)
         return ChatResponse(
             answer=final_state.get("answer", "I couldn't find an answer."),
             session_id=initial_state["session_id"],
@@ -103,7 +105,8 @@ async def chat_with_codebase(
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error(f"Chat failed: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=friendly_error(e))
 
 
 @router.post("/stream")
@@ -159,6 +162,7 @@ async def chat_stream(
                 payload.query, index, session_id, nodes,
                 chat_history=history_messages,
                 valid_node_ids=payload.valid_node_ids or [],
+                edges=(diagram or {}).get("edges", []),
             ):
                 if await request.is_disconnected():
                     break
@@ -181,7 +185,8 @@ async def chat_stream(
                     continue
                 yield {"event": "message", "data": json.dumps(event)}
         except Exception as e:
-            err = {"type": "error", "message": str(e)}
+            logger.error(f"Chat stream failed: {e}", exc_info=True)
+            err = {"type": "error", "message": friendly_error(e)}
             yield {"event": "message", "data": json.dumps(err)}
             yield {"event": "message", "data": json.dumps({"type": "done"})}
 

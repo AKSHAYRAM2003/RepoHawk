@@ -12,7 +12,7 @@ os.environ["OPENROUTER_API_KEY"] = os.environ.get("OPENROUTER_API_KEY", "sk-test
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from app.core.llm import get_llm, get_chat_llm, get_diagram_llm, get_critique_llm
+from app.core.llm import get_llm, get_chat_llm, get_rewrite_llm, get_diagram_llm, get_critique_llm
 from app.core.config import settings
 from langchain_openai import ChatOpenAI
 
@@ -45,6 +45,12 @@ def test_chat_llm_uses_correct_model():
     llm = get_chat_llm()
     assert llm.model_name == settings.MODEL_CHAT
     print(f"✅ Chat LLM → {settings.MODEL_CHAT}")
+
+
+def test_chat_replies_have_a_length_limit():
+    """Unlimited, OpenRouter holds credit for the model's longest possible reply and refuses with 402."""
+    assert get_chat_llm().max_tokens
+    assert get_rewrite_llm().max_tokens
 
 
 def test_diagram_llm_uses_correct_model():

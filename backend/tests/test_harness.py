@@ -135,3 +135,34 @@ def test_log_holds_everything_the_model_saw():
     assert [entry["type"] for entry in log] == ["message", "assistant", "tool_result", "assistant"]
     assert log[0]["content"] == "q"
     assert log[2]["content"] == "echo:a"
+
+
+class Stalls(FakeModel):
+    """Goes silent on the first request, as a provider sending only keep-alives does."""
+
+    async def stream(self, messages, tools):
+        if not self.requests:
+            self.requests.append((list(messages), tools))
+            await asyncio.sleep(5)
+        async for chunk in super().stream(messages, tools):
+            yield chunk
+
+
+def test_a_stalled_request_is_dropped_and_asked_again():
+    model = Stalls([say("hello")])
+    events = run(model, limits=Limits(request_seconds=0.05))
+    assert len(model.requests) == 2
+    assert events[-1]["stopped"] == "answered"
+    assert [e["delta"] for e in events if e["type"] == "token"] == ["hello"]
+
+
+def test_a_reply_that_stalls_halfway_ends_the_run():
+    class Halfway(FakeModel):
+        async def stream(self, messages, tools):
+            self.requests.append((list(messages), tools))
+            yield say("half")
+            await asyncio.sleep(5)
+
+    model = Halfway([])
+    events = run(model, limits=Limits(request_seconds=0.05))
+    assert len(model.requests) == 1 and events[-1]["stopped"] == "time_limit"

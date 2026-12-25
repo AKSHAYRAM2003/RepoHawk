@@ -6,6 +6,7 @@ Uses sentence-transformers for local, instant embedding (no API latency).
 import hashlib
 import logging
 import threading
+import time
 from collections import OrderedDict
 from typing import List, Optional
 
@@ -51,6 +52,11 @@ class _LRUCache:
 
 
 _query_cache = _LRUCache(capacity=512)
+
+# After the remote service fails, use the local model for a while instead of
+# paying for the failed attempts again on every search.
+REMOTE_PAUSE_SECONDS = 600
+_remote_down_until = 0.0
 
 
 def _cache_key(text: str) -> str:
@@ -185,6 +191,12 @@ class OpenRouterEmbeddings:
             return []
 
         # Check cache for any already-embedded texts
+        global _remote_down_until
+        if time.monotonic() < _remote_down_until:
+            if self._local_fallback is None:
+                self._local_fallback = LocalEmbeddings()
+            return self._local_fallback.embed_documents(texts)
+
         results: List[Optional[List[float]]] = [None] * len(texts)
         uncached_indices: List[int] = []
         uncached_texts: List[str] = []
@@ -222,6 +234,7 @@ class OpenRouterEmbeddings:
                         if self._use_cache:
                             self._cache.set(_cache_key(texts[idx]), vec)
                 except Exception as err:
+                    _remote_down_until = time.monotonic() + REMOTE_PAUSE_SECONDS
                     logger.warning(f"OpenRouter embedding batch failed: {err}. Falling back to LocalEmbeddings for this batch.")
                     if self._local_fallback is None:
                         self._local_fallback = LocalEmbeddings()
