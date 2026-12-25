@@ -1,0 +1,26 @@
+{
+  "name": "repohawk-videos",
+  "private": true,
+  "description": "Source for the feature videos on the RepoHawk landing page.",
+  "scripts": {
+    "fonts": "mkdir -p public && cp ../frontend/public/fonts/fk-grotesk-nueue.ttf public/fk-grotesk.ttf && cp \"../frontend/public/fonts/PP Editorial Regular.ttf\" public/pp-editorial.ttf && cp node_modules/@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2 public/geist-mono.woff2",
+    "studio": "npm run fonts && remotion studio src/index.ts",
+    "render": "npm run fonts && node render.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/geist-mono": "^5.3.1",
+    "@remotion/bundler": "^4.0.551",
+    "@remotion/cli": "^4.0.551",
+    "@remotion/fonts": "^4.0.551",
+    "@remotion/renderer": "^4.0.551",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remotion": "^4.0.551"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^5.9.3"
+  }
+}
