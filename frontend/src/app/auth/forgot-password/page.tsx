@@ -131,7 +131,7 @@ export default function ForgotPasswordPage() {
             <button
               type="submit"
               disabled={loading || !isLoaded}
-              className="w-full h-12 rounded-full landing-cta text-white font-medium text-sm hover:shadow-lg active:scale-[0.98] transition-all disabled:opacity-50"
+              className="w-full h-12 rounded-full btn-brand font-medium text-sm disabled:opacity-50"
             >
               {loading ? "Sending code..." : "Send reset code"}
             </button>
@@ -233,7 +233,7 @@ export default function ForgotPasswordPage() {
             <button
               type="submit"
               disabled={loading || !isLoaded}
-              className="w-full h-12 rounded-full landing-cta text-white font-medium text-sm hover:shadow-lg active:scale-[0.98] transition-all disabled:opacity-50"
+              className="w-full h-12 rounded-full btn-brand font-medium text-sm disabled:opacity-50"
             >
               {loading ? "Resetting password..." : "Reset password"}
             </button>
@@ -273,7 +273,7 @@ export default function ForgotPasswordPage() {
 
           <button
             onClick={() => router.push("/")}
-            className="w-full h-12 rounded-full landing-cta text-white font-medium text-sm hover:shadow-lg active:scale-[0.98] transition-all"
+            className="w-full h-12 rounded-full btn-brand font-medium text-sm"
           >
             Continue to RepoHawk
           </button>

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { LogoMark } from "@/components/landing/Navbar";
+import AuthWindow from "@/components/auth/AuthWindow";
 
 /** The home page's top bar and hero colours around the sign-in forms. */
 export default function AuthLayout({ children }: { children: ReactNode }) {
@@ -21,6 +22,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
             <ThemeToggle />
             <Link
               href="/"
+              data-minimize-target
               className="flex h-10 items-center gap-2 rounded-full border border-outline-variant px-4 text-sm text-on-surface transition-colors hover:border-on-surface"
             >
               <ArrowLeft size={16} strokeWidth={1.5} />
@@ -31,16 +33,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
       </header>
 
       <main className="flex flex-1 flex-col items-center justify-center px-4 py-10">
-        <div className="auth-card landing-window w-full max-w-md rounded-2xl text-on-surface">
-          <div aria-hidden="true" className="landing-window-bar flex h-11 items-center gap-2 px-4">
-            {["#ff5f57", "#febc2e", "#28c840"].map((dot) => (
-              <span key={dot} className="size-3 rounded-full" style={{ background: dot }} />
-            ))}
-          </div>
-          <div className="p-7 sm:p-10">
-            {children}
-          </div>
-        </div>
+        <AuthWindow>{children}</AuthWindow>
       </main>
     </div>
   );
