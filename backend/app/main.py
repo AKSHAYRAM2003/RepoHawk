@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 # Bootstrap SQLAlchemy models registry to avoid InvalidRequestError
 from app.models.base import Base
 
-from app.api.v1.routers import repos, chat, auth, github, notifications, observability, health, credits
+from app.api.v1.routers import repos, chat, auth, github, notifications, observability, health, credits, scout, blind_spots, backpack
 from app.core.config import settings
 
 # Configure Sentry error tracking if DSN is configured
@@ -120,9 +120,14 @@ async def lifespan(app: FastAPI):
                 logger.warning(f"Rate limiter cleanup error: {exc}")
     cleanup_task = asyncio.create_task(_rate_limiter_cleanup())
 
+    # Background task: notice new commits in repositories watched by Blind Spots
+    from app.blindspots.service import watch_forever
+    watch_task = asyncio.create_task(watch_forever())
+
     yield
 
     # Shutdown: cancel the cleanup task cleanly
+    watch_task.cancel()
     cleanup_task.cancel()
     try:
         await cleanup_task
@@ -152,6 +157,9 @@ app.add_middleware(
 # Include core routers
 app.include_router(repos.router, prefix="/api/v1")
 app.include_router(chat.router, prefix="/api/v1")
+app.include_router(scout.router, prefix="/api/v1")
+app.include_router(blind_spots.router, prefix="/api/v1")
+app.include_router(backpack.router, prefix="/api/v1")
 app.include_router(auth.router, prefix="/api/v1")
 app.include_router(github.router, prefix="/api/v1")
 app.include_router(notifications.router, prefix="/api/v1")
