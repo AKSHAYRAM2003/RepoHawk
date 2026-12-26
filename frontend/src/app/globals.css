@@ -308,18 +308,19 @@
 
 /* Deep brand navy behind the headline, easing into the page under the demo. */
 .landing-hero-bg {
-  height: 960px;
+  /* Never taller than the hero, or it covers the section below on phones. */
+  height: min(960px, 100%);
   background:
     radial-gradient(45% 38% at 12% 42%, rgb(99 102 241 / 0.38), transparent 70%),
     radial-gradient(42% 36% at 88% 46%, rgb(45 196 170 / 0.3), transparent 70%),
     linear-gradient(
       180deg,
       #080c1f 0,
-      #101944 300px,
-      #1c356b 540px,
-      var(--hero-teal) 680px,
-      var(--hero-fade) 810px,
-      var(--color-surface) 960px
+      #101944 31.25%,
+      #1c356b 56.25%,
+      var(--hero-teal) 70.8%,
+      var(--hero-fade) 84.4%,
+      var(--color-surface) 100%
     );
 }
 
