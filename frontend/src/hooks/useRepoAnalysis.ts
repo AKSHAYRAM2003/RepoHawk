@@ -12,6 +12,9 @@ export interface Repo {
   name: string;
   owner: string;
   analysis_status: "queued" | "running" | "complete" | "failed";
+  /** An earlier run finished, so its diagram and files can be shown while a new one goes. */
+  has_results: boolean;
+  analysis_started_at?: string | null;
   created_at: string;
 }
 
@@ -22,6 +25,8 @@ export function useRepoAnalysis(repoId: string) {
   const [currentStep, setCurrentStep] = useState<string>("init");
   const [error, setError] = useState<string | null>(null);
   const [isNotFound, setIsNotFound] = useState<boolean>(false);
+  // Goes up with every retry, so the page follows the new run.
+  const [run, setRun] = useState(0);
   const eventSourceRef = useRef<EventSource | null>(null);
 
   const fetchRepoDetails = useCallback(async () => {
@@ -57,17 +62,11 @@ export function useRepoAnalysis(repoId: string) {
       const currentRepo = await fetchRepoDetails();
       if (!active || !currentRepo) return;
 
-      // Connect to SSE stream for all states (replays history for completed)
-      if (
-        currentRepo.analysis_status === "queued" ||
-        currentRepo.analysis_status === "running" ||
-        currentRepo.analysis_status === "complete"
-      ) {
-        connectToStream();
-      }
+      // A finished run only sends its saved log, which must not change the status.
+      connectToStream(currentRepo.analysis_status === "queued" || currentRepo.analysis_status === "running");
     }
 
-    function connectToStream() {
+    function connectToStream(live: boolean) {
       // Close any existing event source
       if (eventSourceRef.current) {
         eventSourceRef.current.close();
@@ -97,12 +96,12 @@ export function useRepoAnalysis(repoId: string) {
             setCurrentStep(data.step);
           }
 
-          if (data.status) {
+          if (live && data.status && data.step !== "connected") {
             setStatus(data.status);
             setRepo((prev) => prev ? { ...prev, analysis_status: data.status } : null);
           }
 
-          if (data.status === "complete" || data.status === "failed") {
+          if (data.step !== "connected" && (data.status === "complete" || data.status === "failed")) {
             console.log(`SSE stream finished with status: ${data.status}`);
             es.close();
           }
@@ -126,7 +125,7 @@ export function useRepoAnalysis(repoId: string) {
         eventSourceRef.current.close();
       }
     };
-  }, [repoId, fetchRepoDetails, isNotFound]);
+  }, [repoId, fetchRepoDetails, isNotFound, run]);
 
   const refetch = useCallback(async () => {
     setLogs([]);
@@ -152,6 +151,7 @@ export function useRepoAnalysis(repoId: string) {
     try {
       setLogs([]);
       setError(null);
+      setCurrentStep("git_cloner");
       setStatus("queued");
       const res = await fetch(`/api/repos/${repoId}/retry`, {
         method: "POST"
@@ -160,13 +160,13 @@ export function useRepoAnalysis(repoId: string) {
         const errJson = await res.json().catch(() => ({}));
         throw new Error(errJson.error || errJson.detail || "Failed to retry analysis");
       }
-      await fetchRepoDetails();
+      setRun((n) => n + 1);
     } catch (err: any) {
       console.error("Failed to retry analysis:", err);
       setError(err.message);
       setStatus("failed");
     }
-  }, [repoId, fetchRepoDetails]);
+  }, [repoId]);
 
   return {
     repo,

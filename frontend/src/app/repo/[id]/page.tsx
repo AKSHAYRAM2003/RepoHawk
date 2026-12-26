@@ -2,20 +2,10 @@
 
 import React, { useState, useEffect } from "react";
 import { motion } from "framer-motion";
-import { 
-  Workflow, 
-  RefreshCw, 
-  AlertTriangle, 
-  GitBranch, 
-  Terminal, 
-  Cpu, 
-  Binary, 
-  Search, 
-  ShieldAlert,
-  ArrowRight
-} from "lucide-react";
+import { RefreshCw, AlertTriangle, Terminal, ShieldAlert, Square } from "lucide-react";
 import { useRepoAnalysis } from "@/hooks/useRepoAnalysis";
 import { useDiagram } from "@/hooks/useDiagram";
+import AnalysisProgress, { ANALYSIS_STEPS } from "@/components/dashboard/AnalysisProgress";
 import DiagramCanvas from "@/components/diagram/DiagramCanvas";
 import Link from "next/link";
 import AnalysisCreditsBadge from "@/components/dashboard/AnalysisCreditsBadge";
@@ -23,27 +13,24 @@ import AnalysisCreditsBadge from "@/components/dashboard/AnalysisCreditsBadge";
 export default function ArchitectureCanvasPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = React.use(params);
   const { repo, status, logs, currentStep, error, isNotFound, refetch, stopAnalysis, retryAnalysis } = useRepoAnalysis(id);
-  const { diagram, loading: diagramLoading } = useDiagram(id, status);
+  const { diagram } = useDiagram(id, status);
   const [activeStepIndex, setActiveStepIndex] = useState(0);
   const diagramNodes = diagram?.reactflow_json?.nodes ?? [];
   const diagramEdges = diagram?.reactflow_json?.edges ?? [];
 
-  const steps = [
-    { id: "git_cloner", label: "Cloning Repository", desc: "Downloading source files from GitHub", icon: GitBranch },
-    { id: "ast_parser", label: "AST File Parsing", desc: "Generating syntax trees & extracting functions", icon: Binary },
-    { id: "embedder", label: "Vector Embeddings", desc: "Indexing code blocks for AI semantic query", icon: Cpu },
-    { id: "architect", label: "Generating Layout", desc: "Laying out services & class connections", icon: Workflow },
-    { id: "critique", label: "Critique & Refinement", desc: "Verifying diagram clarity and details", icon: Search }
-  ];
+  const steps = ANALYSIS_STEPS;
 
   useEffect(() => {
-    const idx = steps.findIndex(s => s.id === currentStep);
+    // A step reports when it ends, so the one being worked on is the next. Only the clone says it began.
+    const found = steps.findIndex(s => s.id === currentStep);
+    const last = logs[logs.length - 1];
+    const idx = found !== -1 && last?.step === currentStep && !last.log.startsWith("🚀") ? found + 1 : found;
     if (idx !== -1 && idx !== activeStepIndex) {
       setActiveStepIndex(idx);
     } else if (status === "complete" && activeStepIndex !== steps.length) {
       setActiveStepIndex(steps.length);
     }
-  }, [currentStep, status, activeStepIndex, steps.length, steps]);
+  }, [currentStep, logs, status, activeStepIndex, steps.length, steps]);
 
   // ── Not Found ────────────────────────────────────────────────────────────────
   if (isNotFound) {
@@ -82,7 +69,8 @@ export default function ArchitectureCanvasPage({ params }: { params: Promise<{ i
 
   // ── Failed ───────────────────────────────────────────────────────────────────
   // ── Failed ───────────────────────────────────────────────────────────────────
-  const pipelineError = status === "failed" ? logs.find(l => l.status === "failed")?.log || logs[logs.length - 1]?.log : null;
+  const runLogs = logs.filter(l => l.step !== "connected"); // the stream's own greeting is not a reason
+  const pipelineError = status === "failed" ? runLogs.find(l => l.status === "failed")?.log || runLogs[runLogs.length - 1]?.log : null;
   const rawError = error || pipelineError;
 
   const getFriendlyError = (raw: string | null) => {
@@ -110,22 +98,23 @@ export default function ArchitectureCanvasPage({ params }: { params: Promise<{ i
   };
 
   const friendlyError = getFriendlyError(rawError);
+  const wasStopped = /stopped by user/i.test(rawError ?? "");
 
-  if (status === "failed") {
+  if (status === "failed" && !repo?.has_results) {
     return (
       <div className="w-full h-full flex flex-col items-center p-4 sm:p-8 bg-surface overflow-y-auto">
         <div className="my-auto bg-surface-mid backdrop-blur-xl p-6 sm:p-8 rounded-2xl sm:rounded-3xl border border-outline-variant shadow-2xl max-w-md w-full text-center flex flex-col items-center gap-5">
-          <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center" style={{ background: "color-mix(in srgb, #f43f5e 10%, transparent)", color: "#f43f5e" }}>
-            <ShieldAlert size={28} />
+          <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center" style={wasStopped ? { background: "var(--surface-container-high)", color: "var(--on-surface-variant)" } : { background: "color-mix(in srgb, #f43f5e 10%, transparent)", color: "#f43f5e" }}>
+            {wasStopped ? <Square size={22} fill="currentColor" /> : <ShieldAlert size={28} />}
           </div>
           <div>
-            <h2 className="text-xl sm:text-2xl font-bold text-on-surface">Analysis Failed</h2>
+            <h2 className="text-xl sm:text-2xl font-bold text-on-surface">{wasStopped ? "You stopped this analysis" : "Analysis failed"}</h2>
             <p className="text-on-surface-variant text-sm mt-2">
-              {friendlyError}
+              {wasStopped ? "Start it again whenever you like. What was already downloaded is reused." : friendlyError}
             </p>
           </div>
 
-          {rawError && rawError !== friendlyError && (
+          {!wasStopped && rawError && rawError !== friendlyError && (
             <div
               className="w-full text-left p-3 sm:p-4 rounded-xl border font-mono text-xs overflow-x-auto max-h-32 mt-2"
               style={{
@@ -145,7 +134,7 @@ export default function ArchitectureCanvasPage({ params }: { params: Promise<{ i
               className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl font-semibold btn-brand cursor-pointer"
             >
               <RefreshCw size={16} />
-              Retry Analysis
+              {wasStopped ? "Start again" : "Try again"}
             </button>
             <Link
               href={`/repo/${id}/logs`}
@@ -161,138 +150,23 @@ export default function ArchitectureCanvasPage({ params }: { params: Promise<{ i
   }
 
   // ── Running / Queued ─────────────────────────────────────────────────────────
-  if (status === "running" || status === "queued") {
+  const working = status === "running" || status === "queued";
+
+  if (working && !repo?.has_results) {
     return (
-      <div className="w-full h-full flex flex-col items-center p-3 sm:p-6 lg:p-8 bg-surface overflow-y-auto">
-        <div className="my-auto bg-surface-mid backdrop-blur-xl p-5 sm:p-7 lg:p-10 rounded-2xl sm:rounded-[2rem] border border-outline-variant shadow-2xl w-full max-w-xl lg:max-w-2xl">
-
-          {/* Header */}
-          <div className="text-center max-w-md mx-auto space-y-2 sm:space-y-3 mb-6 sm:mb-8 lg:mb-10">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[10px] sm:text-xs font-mono font-bold uppercase tracking-wider animate-pulse"
-              style={{
-                background: "color-mix(in srgb, var(--primary) 10%, transparent)",
-                color: "var(--primary)",
-                border: "1px solid color-mix(in srgb, var(--primary) 25%, transparent)",
-              }}
-            >
-              <RefreshCw size={11} className="animate-spin" />
-              Mapping active
-            </div>
-            <h2 className="text-xl sm:text-2xl lg:text-3xl font-extrabold tracking-tight text-on-surface">
-              Mapping Architecture
-            </h2>
-            <p className="text-on-surface-variant text-xs sm:text-sm leading-relaxed">
-              We are scanning your codebase to generate class layouts, dependencies, and flow diagrams.
-            </p>
-          </div>
-
-          {/* Stepper */}
-          <div className="space-y-3 sm:space-y-4 mb-6 sm:mb-8 lg:mb-10">
-            {steps.map((step, index) => {
-              const StepIcon = step.icon;
-              const isCompleted = index < activeStepIndex;
-              const isActive = index === activeStepIndex;
-
-              return (
-                <div
-                  key={step.id}
-                  className={`flex items-center gap-3 sm:gap-4 p-3 sm:p-4 rounded-xl sm:rounded-2xl border transition-all duration-300`}
-                  style={{
-                    background: isActive
-                      ? "color-mix(in srgb, var(--primary) 6%, transparent)"
-                      : isCompleted
-                        ? "color-mix(in srgb, var(--on-surface) 4%, transparent)"
-                        : "transparent",
-                    borderColor: isActive
-                      ? "color-mix(in srgb, var(--primary) 25%, transparent)"
-                      : isCompleted
-                        ? "var(--outline-variant)"
-                        : "transparent",
-                    opacity: !isActive && !isCompleted ? 0.35 : 1,
-                    transform: isActive ? "scale(1.01)" : "scale(1)",
-                  }}
-                >
-                  <div
-                    className="w-8 h-8 sm:w-10 sm:h-10 flex-shrink-0 rounded-lg sm:rounded-xl flex items-center justify-center border transition-all duration-300"
-                    style={{
-                      background: isActive
-                        ? "var(--primary)"
-                        : isCompleted
-                          ? "color-mix(in srgb, #10b981 10%, transparent)"
-                          : "color-mix(in srgb, var(--on-surface) 6%, transparent)",
-                      borderColor: isActive
-                        ? "var(--primary)"
-                        : isCompleted
-                          ? "color-mix(in srgb, #10b981 30%, transparent)"
-                          : "var(--outline-variant)",
-                      color: isActive ? "var(--on-primary)" : isCompleted ? "#10b981" : "var(--on-surface-variant)",
-                    }}
-                  >
-                    {isCompleted ? (
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                        <polyline points="20 6 9 17 4 12" />
-                      </svg>
-                    ) : (
-                      <StepIcon size={16} className={isActive ? "animate-spin-slow" : ""} />
-                    )}
-                  </div>
-
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className={`font-bold text-xs sm:text-sm truncate ${
-                        isActive ? "text-primary-color" : isCompleted ? "text-on-surface" : "text-on-surface-variant"
-                      }`}>
-                        {step.label}
-                      </span>
-                      {isActive && (
-                        <span className="flex-shrink-0 text-[9px] sm:text-[10px] font-mono font-bold uppercase tracking-widest animate-pulse text-primary-color">
-                          In Progress
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-on-surface-variant text-[10px] sm:text-xs font-normal truncate mt-0.5">
-                      {step.desc}
-                    </p>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Log snippet */}
-          {logs.length > 0 && (
-            <div className="p-3 sm:p-4 rounded-xl sm:rounded-2xl border border-outline-variant bg-surface-lowest text-left space-y-2">
-              <div className="flex items-center justify-between text-on-surface-variant text-[9px] sm:text-[10px] font-mono font-bold uppercase tracking-wider pb-2 border-b border-outline-variant">
-                <span className="flex items-center gap-1.5">
-                  <Terminal size={10} /> Live Output
-                </span>
-                <Link href={`/repo/${id}/logs`} className="hover:text-on-surface transition-colors flex items-center gap-0.5">
-                  Full Logs <ArrowRight size={10} />
-                </Link>
-              </div>
-              <p className="font-mono text-[10px] sm:text-xs text-on-surface truncate">
-                &gt; {logs[logs.length - 1].log}
-              </p>
-            </div>
-          )}
-
-          {/* Stop button */}
-          <div className="mt-4 sm:mt-6">
-            <button
-              onClick={stopAnalysis}
-              className="flex items-center justify-center gap-2 w-full py-3 sm:py-3.5 rounded-xl font-semibold text-white bg-rose-600 hover:bg-rose-500 transition-all cursor-pointer shadow-lg text-sm"
-            >
-              <span className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-white animate-pulse" />
-              Stop Analysis Pipeline
-            </button>
-          </div>
-        </div>
-      </div>
+      <AnalysisProgress
+        repoId={id}
+        repoName={repo?.name ?? "this repository"}
+        step={activeStepIndex}
+        logs={logs}
+        startedAt={repo?.analysis_started_at}
+        onStop={stopAnalysis}
+      />
     );
   }
 
   // ── Diagram loading skeleton ──────────────────────────────────────────────────
-  if (diagramLoading || !diagram) {
+  if (!diagram) {
     return (
       <div className="w-full h-full flex flex-col bg-surface">
         <div className="relative z-40 flex items-center justify-between h-16 px-5 border-b border-outline-variant bg-surface shrink-0">
@@ -323,18 +197,25 @@ export default function ArchitectureCanvasPage({ params }: { params: Promise<{ i
       className="w-full h-full flex flex-col bg-surface"
     >
       {/* Header bar */}
-      <div className="relative z-40 flex items-center justify-between h-16 px-5 border-b border-outline-variant bg-surface shrink-0">
-        <div className="flex items-center gap-3">
+      <div className="relative z-40 flex items-center justify-between gap-3 h-16 px-5 border-b border-outline-variant bg-surface shrink-0">
+        <div className="flex min-w-0 items-center gap-3">
           <motion.div
+            className="min-w-0"
             initial={{ opacity: 0, x: -20 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.4, delay: 0.3 }}
           >
-            <h2 className="text-lg leading-tight tracking-[-0.025em] text-on-surface">
+            <h2 className="truncate text-lg leading-tight tracking-[-0.025em] text-on-surface">
               {repo?.name || "Architecture"}
             </h2>
-            <p className="text-[13px] text-on-surface-variant">
-              {diagramNodes.length} components, {diagramEdges.length} connections
+            <p role="status" className="line-clamp-2 text-[13px] leading-tight text-on-surface-variant">
+              {working
+                ? `Updating: ${steps[activeStepIndex]?.label ?? "Finishing"}`
+                : status === "failed"
+                  ? wasStopped
+                    ? "You stopped the update. This is the earlier diagram."
+                    : `The last update did not finish, so this is the earlier diagram. ${friendlyError}`
+                  : `${diagramNodes.length} components, ${diagramEdges.length} connections`}
             </p>
           </motion.div>
         </div>
@@ -342,15 +223,23 @@ export default function ArchitectureCanvasPage({ params }: { params: Promise<{ i
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ delay: 0.5 }}
-          className="flex items-center gap-3 relative z-50"
+          className="flex shrink-0 items-center gap-2 sm:gap-3 relative z-50"
         >
           <AnalysisCreditsBadge />
+          <button
+            type="button"
+            onClick={working ? stopAnalysis : retryAnalysis}
+            className="text-xs text-on-surface-variant hover:text-on-surface transition-colors flex items-center gap-1.5 whitespace-nowrap px-3 py-1.5 rounded-xl border border-outline-variant hover-surface cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${working ? "animate-spin" : ""}`} />
+            <span className="max-sm:sr-only">{working ? "Stop update" : "Analyze again"}</span>
+          </button>
           <Link
             href={`/repo/${id}/logs`}
-            className="text-xs text-on-surface-variant hover:text-on-surface transition-colors flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-outline-variant hover-surface"
+            className="text-xs text-on-surface-variant hover:text-on-surface transition-colors flex items-center gap-1.5 whitespace-nowrap px-3 py-1.5 rounded-xl border border-outline-variant hover-surface"
           >
             <Terminal className="w-3.5 h-3.5" />
-            Pipeline Logs
+            <span className="max-sm:sr-only">Pipeline Logs</span>
           </Link>
         </motion.div>
       </div>

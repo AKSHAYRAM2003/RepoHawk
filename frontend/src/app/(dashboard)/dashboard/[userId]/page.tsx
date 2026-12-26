@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useAuth } from "@/contexts/AuthContext";
 import AgentIcon, { type Agent } from "@/components/dashboard/AgentIcon";
 import AnalysisCreditsBadge, { computeAnalysisCredits } from "@/components/dashboard/AnalysisCreditsBadge";
+import { ANALYSIS_ENDED } from "@/hooks/useNotifications";
 
 const AGENTS: { agent: Agent; name: string; does: string }[] = [
   { agent: "scout", name: "Scout", does: "Plans which files a task will change." },
@@ -83,6 +84,12 @@ export default function DashboardPage() {
         .catch(() => setGithubConnected(false));
     }
   }, [authLoading, user]);
+
+  // An analysis that ends while this list is open changes its status here too.
+  useEffect(() => {
+    window.addEventListener(ANALYSIS_ENDED, fetchRepos);
+    return () => window.removeEventListener(ANALYSIS_ENDED, fetchRepos);
+  }, []);
 
   const performDelete = async (repoId: string) => {
     try {

@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { PackageCheck, RefreshCw, AlertCircle, Search, X, Package, ExternalLink } from "lucide-react";
 import DependencyCanvas from "@/components/dashboard/DependencyCanvas";
+import { ANALYSIS_ENDED } from "@/hooks/useNotifications";
 
 interface Dep {
   name: string;
@@ -240,12 +241,14 @@ export default function DependenciesPage({ params }: { params: Promise<{ id: str
   const [viewMode, setViewMode] = useState<"list" | "graph">("list");
 
   useEffect(() => {
-    setLoading(true);
-    fetch(`/api/repos/${id}/dependencies`)
+    const load = () => fetch(`/api/repos/${id}/dependencies`)
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
       .then((d) => setData(d))
       .catch(() => setError("Failed to load dependencies."))
       .finally(() => setLoading(false));
+    load();
+    window.addEventListener(ANALYSIS_ENDED, load);
+    return () => window.removeEventListener(ANALYSIS_ENDED, load);
   }, [id]);
 
   const totalDeps = useMemo(
