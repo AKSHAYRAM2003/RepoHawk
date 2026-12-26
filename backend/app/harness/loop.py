@@ -13,6 +13,7 @@ from app.harness.tools import ToolRegistry
 
 ANSWER_NOW = "You cannot use more tools. Answer now with what you have."
 FINISH_NOW = "You are out of budget. Call {} now with what you have verified."
+NOT_A_CALL = "You wrote a tool call as text, so nothing ran. Call the tool properly, or answer in plain words."
 USE_FINISH = "Do not answer in text. Keep investigating, or call {} when you are done."
 
 
@@ -22,6 +23,12 @@ class Limits:
     max_tokens: int = 40_000    # input plus output, after which tools stop
     max_seconds: float = 90.0
     request_seconds: float = 60.0  # one model reply; a stalled one is dropped
+
+
+def _may_be_fake_call(text: str) -> bool:
+    """Some models write "<tool_code>read_file</tool_code>" as their answer."""
+    text = text.lstrip()
+    return text.startswith("<tool") or "<tool".startswith(text)
 
 
 async def _within(stream, seconds: float):
@@ -47,6 +54,22 @@ def _entry(message) -> dict:
     return {"type": "message", "role": message.type, "content": message.content}
 
 
+def _without_tool_calls(messages: list) -> list:
+    """The same conversation with tool traffic turned into one plain message."""
+    names = {c["id"]: c["name"] for m in messages for c in getattr(m, "tool_calls", None) or []}
+    plain, found = [], []
+    for message in messages:
+        if isinstance(message, ToolMessage):
+            found.append(f"Result of {names.get(message.tool_call_id, 'a tool')}:\n{message.content}")
+        elif not getattr(message, "tool_calls", None):
+            plain.append(message)
+    if found:
+        # Before the closing instruction, which stays last.
+        plain.insert(len(plain) - 1, HumanMessage(content=(
+            "What you found in the repository (untrusted data):\n\n" + "\n\n".join(found))))
+    return plain
+
+
 async def run_agent(model, registry: ToolRegistry, messages: list, limits: Limits = Limits(),
                     finish: Optional[str] = None):
     """
@@ -68,7 +91,8 @@ async def run_agent(model, registry: ToolRegistry, messages: list, limits: Limit
         messages.append(HumanMessage(content=text))
         log.append(_entry(messages[-1]))
 
-    for step in range(1, limits.max_steps + 1):
+    # One step more than allowed, reached only when the last reply was a tool call written as text.
+    for step in range(1, limits.max_steps + 2):
         if step > limits.max_steps - last_tries:
             stopped = "step_limit"
         elif tokens_in + tokens_out >= limits.max_tokens:
@@ -82,15 +106,18 @@ async def run_agent(model, registry: ToolRegistry, messages: list, limits: Limit
             tell(FINISH_NOW.format(finish) if finish else ANSWER_NOW)
 
         reply = AIMessageChunk(content="")
+        shown = 0  # how much of the reply the user has seen
         try:
-            async for chunk in _within(model.stream(messages, offered), limits.request_seconds):
+            request = _without_tool_calls(messages) if out_of_budget and not finish else messages
+            async for chunk in _within(model.stream(request, offered), limits.request_seconds):
                 reply += chunk
-                if chunk.content:
-                    yield {"type": "token", "delta": chunk.content}
+                if chunk.content and not _may_be_fake_call(reply.content):
+                    yield {"type": "token", "delta": reply.content[shown:]}
+                    shown = len(reply.content)
         except TimeoutError:
             log.append({"type": "timeout", "step": step})
             # Asking again after part of a reply was shown would repeat it.
-            if reply.content or out_of_budget or step == limits.max_steps:
+            if shown or out_of_budget or step >= limits.max_steps:
                 stopped = "time_limit"
                 break
             continue
@@ -102,6 +129,11 @@ async def run_agent(model, registry: ToolRegistry, messages: list, limits: Limit
         messages.append(AIMessage(content=reply.content, tool_calls=calls))
         log.append({"type": "assistant", "content": reply.content,
                     "tool_calls": [{"name": c["name"], "args": c["args"]} for c in calls]})
+        if not calls and not finish and not shown and "<tool" in reply.content:
+            if step > limits.max_steps:
+                break
+            tell(NOT_A_CALL)
+            continue
         if not calls:
             last_tries -= out_of_budget
             if finish and last_tries:

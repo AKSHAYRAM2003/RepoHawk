@@ -166,3 +166,35 @@ def test_a_reply_that_stalls_halfway_ends_the_run():
     model = Halfway([])
     events = run(model, limits=Limits(request_seconds=0.05))
     assert len(model.requests) == 1 and events[-1]["stopped"] == "time_limit"
+
+
+def test_the_last_request_hands_over_findings_as_plain_text():
+    # Some models keep calling tools while a tool conversation is in front of them,
+    # even with none offered, and so write no answer.
+    model = FakeModel([call()], [say("done")])
+    run(model, limits=Limits(max_steps=2))
+
+    messages, tools = model.requests[-1]
+    assert tools == []
+    assert not any(getattr(m, "tool_calls", None) or m.type == "tool" for m in messages)
+    assert "Result of echo" in messages[-2].content and messages[0].content == "q"
+    assert "cannot use more tools" in messages[-1].content
+
+
+FAKE_CALL = [say("<tool"), say("_code>\nread_file\n</tool_code>")]
+
+
+def test_a_tool_call_written_as_text_is_not_shown_as_the_answer():
+    model = FakeModel(FAKE_CALL, [say("The real answer.")])
+    assert "".join(e["delta"] for e in of(run(model), "token")) == "The real answer."
+
+
+def test_a_tool_call_written_as_text_on_the_last_step_gets_one_more_try():
+    model = FakeModel(FAKE_CALL, FAKE_CALL, [say("The real answer.")])
+    assert "".join(e["delta"] for e in of(run(model, limits=Limits(max_steps=2)), "token")) == "The real answer."
+    model = FakeModel(FAKE_CALL)
+    assert not of(run(model, limits=Limits(max_steps=2)), "token") and len(model.requests) == 3
+
+
+def test_an_answer_that_starts_with_a_tag_is_kept():
+    assert "".join(e["delta"] for e in of(run(FakeModel([say("<"), say("div> is a tag")])), "token")) == "<div> is a tag"
