@@ -32,7 +32,7 @@ class PackRequest(BaseModel):
 async def pack(payload: PackRequest, request: Request, repo_id: uuid.UUID = Depends(owned),
                db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     repo = await db.get(Repo, repo_id)
-    if repo.analysis_status != "complete":
+    if not repo.has_results:
         raise HTTPException(status_code=409, detail="Wait until this repository has been analysed.")
     request.state.user_id = str(user.id)
     await backpack_limiter(request)

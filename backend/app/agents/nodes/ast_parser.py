@@ -81,6 +81,10 @@ BINARY_EXTENSIONS = {
 # Max file size to parse (skip huge generated files)
 MAX_FILE_SIZE_BYTES = 100_000  # 100KB
 
+# Search holds 500 pieces and takes one from every file first, so files past this
+# many are read but not cut up. On a 69,000 file repository that was most of the wait.
+CHUNKED_FILES = 500
+
 
 def _is_inside(path: str, real_root: str) -> bool:
     """True if `path` resolves to somewhere inside `real_root`."""
@@ -174,10 +178,21 @@ def _fallback_chunk(content: str) -> List[str]:
     return chunks
 
 
-def parse_single_file(file_path: str, repo_root: str) -> Optional[ParsedFile]:
+def chunk_source(content: str, ext: str) -> List[str]:
+    """Cut a file into its definitions, or into blocks of text when it has none."""
+    ts_lang = _get_tree_sitter_language(LANGUAGE_MAP[ext]) if ext in LANGUAGE_MAP else None
+    chunks = []
+    if ts_lang:
+        source = content.encode("utf-8")
+        chunks = _extract_chunks_from_tree(Parser(ts_lang).parse(source), source, LANGUAGE_MAP[ext])
+    return chunks or _fallback_chunk(content)
+
+
+def parse_single_file(file_path: str, repo_root: str, cut: bool = True) -> Optional[ParsedFile]:
     """
     Parse a single file using tree-sitter (or fallback).
     Returns a ParsedFile or None if file should be skipped.
+    With `cut` off the file is only read, and `chunks` stays empty.
     """
     rel_path = os.path.relpath(file_path, repo_root)
     _, ext = os.path.splitext(file_path)
@@ -193,31 +208,13 @@ def parse_single_file(file_path: str, repo_root: str) -> Optional[ParsedFile]:
     if not content.strip():
         return None
 
-    lang_name = LANGUAGE_MAP.get(ext)
-
-    if lang_name:
-        # Tree-sitter parsing
-        ts_lang = _get_tree_sitter_language(lang_name)
-        if ts_lang:
-            parser = Parser(ts_lang)
-            tree = parser.parse(content.encode("utf-8"))
-            chunks = _extract_chunks_from_tree(tree, content.encode("utf-8"), lang_name)
-            # If tree-sitter found nothing, fall back
-            if not chunks:
-                chunks = _fallback_chunk(content)
-        else:
-            chunks = _fallback_chunk(content)
-    else:
-        # Unsupported language — use fallback chunking
-        lang_name = ext.lstrip(".") or "unknown"
-        chunks = _fallback_chunk(content)
-
-    if not chunks:
+    chunks = chunk_source(content, ext) if cut else []
+    if cut and not chunks:
         return None
 
     return ParsedFile(
         path=rel_path,
-        language=lang_name,
+        language=LANGUAGE_MAP.get(ext) or ext.lstrip(".") or "unknown",
         content=content,
         chunks=chunks,
     )
@@ -382,7 +379,7 @@ def ast_parser_node(state: Dict[str, Any]) -> Dict[str, Any]:
     total_files = len(scored_files)
 
     for sf in scored_files:
-        result = parse_single_file(sf["path"], cloned_path)
+        result = parse_single_file(sf["path"], cloned_path, cut=len(parsed_files) < CHUNKED_FILES)
         if result:
             parsed_files.append(result)
 

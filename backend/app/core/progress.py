@@ -28,6 +28,10 @@ class ProgressManager:
             if not self.queues[repo_id]:
                 del self.queues[repo_id]
 
+    def forget(self, repo_id: str):
+        """Drop past events, so a new run does not replay how the last one ended."""
+        self.history.pop(repo_id, None)
+
     def publish(self, repo_id: str, data: dict):
         # Store in history
         if repo_id not in self.history:
@@ -57,8 +61,9 @@ class TaskManager:
     def register_task(self, repo_id: str, task: asyncio.Task):
         self.active_tasks[repo_id] = task
 
-    def unregister_task(self, repo_id: str):
-        if repo_id in self.active_tasks:
+    def unregister_task(self, repo_id: str, task: asyncio.Task):
+        """Only the run that is registered may remove itself; a newer one stays."""
+        if self.active_tasks.get(repo_id) is task:
             del self.active_tasks[repo_id]
 
     def cancel_task(self, repo_id: str) -> bool:

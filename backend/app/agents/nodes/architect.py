@@ -5,9 +5,11 @@ names and describes the boxes; it cannot add, remove or connect any.
 """
 
 import logging
+import os
 import re
 from typing import Any, Dict, List
 
+from app.agents.nodes.ast_parser import chunk_source
 from app.agents.nodes.facts import extract_facts
 from app.agents.nodes.graph_builder import build_graph
 from app.core.llm import get_diagram_llm, _invoke_with_retry
@@ -46,16 +48,20 @@ Return only JSON, no markdown fences:
 
 
 def _describe(graph: Dict, parsed_files: List[Dict]) -> str:
-    first_lines = {
-        f["path"]: f["chunks"][0].split("\n")[0].strip()[:120] for f in parsed_files if f.get("chunks")
-    }
+    by_path = {f["path"]: f for f in parsed_files}
+
+    def first_line(path: str) -> str:
+        file = by_path.get(path) or {}
+        chunks = file.get("chunks") or chunk_source(file.get("content", ""), os.path.splitext(path)[1])
+        return chunks[0].split("\n")[0].strip()[:120] if chunks else ""
+
     lines = []
     for node in graph["nodes"]:
         data = node["data"]
         lines.append(f"id: {node['id']} | current name: {data['label']} | tech: {data['tech'] or '-'}")
         if not node["id"].startswith("service:"):
             for path in data["files"][:MAX_FILES_PER_BOX]:
-                lines.append(f"  {path}: {first_lines.get(path, '')}")
+                lines.append(f"  {path}: {first_line(path)}")
     lines.append("connections:")
     lines += [f"  {e['source']} {e['label']} {e['target']}" for e in graph["edges"]]
     return "\n".join(lines)

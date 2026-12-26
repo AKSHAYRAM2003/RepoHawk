@@ -24,3 +24,8 @@ class Repo(Base):
     user = relationship("User", back_populates="repos")
     diagrams = relationship("Diagram", back_populates="repo")
     chat_sessions = relationship("ChatSession", back_populates="repo")
+
+    @property
+    def has_results(self) -> bool:
+        """True once any run has finished; the results stay usable while a new run is going."""
+        return self.analysis_status == "complete" or self.last_analyzed_at is not None
