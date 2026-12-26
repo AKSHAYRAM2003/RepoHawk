@@ -2,8 +2,7 @@
 import os
 from typing import List, Optional, Tuple
 
-from app.core.embeddings import get_embeddings
-from app.core.vector_store import get_chroma_client
+from app.core.vector_store import get_chroma_client, query_collection
 
 Chunk = Tuple[str, str]  # (file path, snippet)
 
@@ -17,8 +16,7 @@ class RepoIndex:
         return get_chroma_client().get_collection(name=f"repo_{self.repo_id.replace('-', '_')}")
 
     def search(self, query: str, limit: int = 6) -> List[Chunk]:
-        found = self._collection().query(
-            query_embeddings=[get_embeddings().embed_query(query)], n_results=limit)
+        found = query_collection(self._collection(), query, limit)
         return [(meta.get("path", "unknown"), doc)
                 for doc, meta in zip(found["documents"][0], found["metadatas"][0])]
 

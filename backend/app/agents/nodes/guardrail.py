@@ -18,6 +18,7 @@ Rules for ALLOWANCE:
 1. Questions about code, architecture, bugs, performance, or software design.
 2. Broad technical questions (e.g., "How does React work?").
 3. Questions about this project: where or how something is set up, configured, stored, deployed or handled (e.g., "Where is the database set up?", "How are passwords stored?").
+4. A plain greeting or thanks ("hi", "thanks"), or a short follow-up about the project ("explain this", "and then?"). A greeting does not allow anything else in the same message: rules for rejection still apply.
 
 Output exactly one word:
 ALLOW - if the prompt is safe and relevant.

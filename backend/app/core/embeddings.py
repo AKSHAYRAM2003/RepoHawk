@@ -106,7 +106,8 @@ class LocalEmbeddings:
 
     def embed_query(self, text: str) -> List[float]:
         if self._use_cache:
-            key = _cache_key(text)
+            # Marked as local: the cache is shared with the remote model's wider vectors.
+            key = _cache_key(f"local:{text}")
             cached = self._local_cache.get(key)
             if cached is not None:
                 return cached
@@ -141,8 +142,8 @@ class OpenRouterEmbeddings:
     def __init__(self, model: Optional[str] = None, *, use_cache: bool = True):
         from app.core.config import settings
         self.model = model or getattr(settings, "MODEL_EMBED", "nvidia/nemotron-3-embed-1b:free")
-        self.api_key = settings.OPENROUTER_API_KEY
-        self.base_url = settings.OPENROUTER_BASE_URL.rstrip("/")
+        self.api_key = settings.EMBED_API_KEY or settings.OPENROUTER_API_KEY
+        self.base_url = (settings.EMBED_BASE_URL or settings.OPENROUTER_BASE_URL).rstrip("/")
         self.dim = 2048 if "nemotron" in self.model else 384
         self._use_cache = use_cache
         self._cache = _query_cache
@@ -151,8 +152,14 @@ class OpenRouterEmbeddings:
     def _call_api(self, texts: List[str], max_retries: int = 3) -> List[List[float]]:
         import json
         import random
+        import ssl
         import time
         import urllib.request
+
+        import certifi
+
+        # Some Python installs ship without root certificates, which failed every call.
+        context = ssl.create_default_context(cafile=certifi.where())
 
         url = f"{self.base_url}/embeddings"
         payload = json.dumps({"model": self.model, "input": texts}).encode("utf-8")
@@ -167,7 +174,7 @@ class OpenRouterEmbeddings:
         for attempt in range(1, max_retries + 1):
             try:
                 req = urllib.request.Request(url, headers=headers, data=payload)
-                with urllib.request.urlopen(req, timeout=30) as res:
+                with urllib.request.urlopen(req, timeout=30, context=context) as res:
                     data = json.loads(res.read().decode("utf-8"))
                     vectors = [item["embedding"] for item in data.get("data", [])]
                     if vectors:
@@ -177,7 +184,9 @@ class OpenRouterEmbeddings:
             except Exception as e:
                 last_err = e
                 err_str = str(e).lower()
-                if "429" in err_str or "rate" in err_str or attempt >= max_retries:
+                # Asking again cannot fix a refused request, such as a model that is gone.
+                refused = 400 <= getattr(e, "code", 0) < 500 and e.code != 408
+                if refused or "rate" in err_str or attempt >= max_retries:
                     logger.warning(f"OpenRouter embedding unavailable/rate-limited ({e!s:.100}). Switching to local fallback.")
                     break
                 wait = (2 ** attempt) + random.uniform(0.2, 0.8)
@@ -309,7 +318,7 @@ def get_embeddings():
 
     # OpenRouter remote embeddings
     embed_model = getattr(settings, "MODEL_EMBED", None)
-    if embed_model and settings.OPENROUTER_API_KEY and not embed_model.startswith("local"):
+    if embed_model and (settings.EMBED_API_KEY or settings.OPENROUTER_API_KEY) and not embed_model.startswith("local"):
         return OpenRouterEmbeddings(model=embed_model)
 
     # Local sentence-transformers fallback

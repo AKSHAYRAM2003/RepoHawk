@@ -16,6 +16,9 @@ def friendly_error(error: BaseException) -> str:
     while error and id(error) not in seen:
         seen.add(id(error))
         status = getattr(error, "status_code", None)
+        # A model router answers 502 when every provider is over its free limit.
+        if status in (502, 503) and "rate_limit" in str(error):
+            return BUSY
         if status in BY_STATUS:
             return BY_STATUS[status]
         if isinstance(status, int) and status >= 500:

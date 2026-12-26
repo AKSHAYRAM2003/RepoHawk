@@ -33,6 +33,7 @@ def test_qa_agent_node_success():
     # real int; distances feed the relevance threshold, which is a cosine
     # distance, so 0.1 keeps the chunk comfortably inside it.
     mock_collection.count.return_value = 1
+    mock_collection.peek.return_value = {"embeddings": [[0.0] * 1536]}
     mock_collection.query.return_value = {
         "documents": [["class Auth: def login(self): pass"]],
         "metadatas": [[{"path": "auth.py"}]],
@@ -49,7 +50,7 @@ def test_qa_agent_node_success():
 
     # The node calls invoke_with_fallback(llm, messages), not llm.invoke, so the
     # fallback wrapper is what has to be stubbed.
-    with patch("app.agents.nodes.qa_agent.get_embeddings", return_value=mock_embeddings), \
+    with patch("app.core.embeddings.get_embeddings", return_value=mock_embeddings), \
          patch("app.agents.nodes.qa_agent.get_chroma_client", return_value=mock_chroma_client), \
          patch("app.agents.nodes.qa_agent.get_chat_llm", return_value=mock_llm), \
          patch("app.agents.nodes.qa_agent.invoke_with_fallback", return_value=mock_llm_response):
@@ -76,6 +77,7 @@ def test_qa_agent_node_rejects_unknown_highlight_node():
 
     mock_collection = MagicMock()
     mock_collection.count.return_value = 1
+    mock_collection.peek.return_value = {"embeddings": [[0.0] * 1536]}
     mock_collection.query.return_value = {
         "documents": [["class Auth: def login(self): pass"]],
         "metadatas": [[{"path": "auth.py"}]],
@@ -90,7 +92,7 @@ def test_qa_agent_node_rejects_unknown_highlight_node():
     )
     mock_llm = MagicMock()
 
-    with patch("app.agents.nodes.qa_agent.get_embeddings", return_value=mock_embeddings), \
+    with patch("app.core.embeddings.get_embeddings", return_value=mock_embeddings), \
          patch("app.agents.nodes.qa_agent.get_chroma_client", return_value=mock_chroma_client), \
          patch("app.agents.nodes.qa_agent.get_chat_llm", return_value=mock_llm), \
          patch("app.agents.nodes.qa_agent.invoke_with_fallback", return_value=mock_llm_response):
