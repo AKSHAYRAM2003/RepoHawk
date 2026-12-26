@@ -2,22 +2,26 @@ import asyncio
 import json
 import uuid as uuidlib
 import logging
+from contextlib import aclosing
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from typing import Optional, List, Dict
 from app.core.friendly_errors import UNKNOWN, friendly_error
-from app.core.database import get_db
+from app.core.database import async_session_maker, get_db
 from app.core.dependencies import get_current_user, verify_repo_owner
 from app.models.user import User
 from app.agents.graph import qa_graph
 from app.agents.nodes.git_cloner import get_clone_path
+from app.chat import runs
 from app.chat.agent import astream_chat
 from app.models.agent_event import rows_for_run
 from app.models.diagram import Diagram
 from app.providers.repo_index import RepoIndex
+from app.models.repo import Repo
 from app.services import chat_service
+from app.services.notification_service import create_notification, get_preferences
 from app.core.rate_limit import chat_message_limiter
 from app.models.qa_metrics import QAQuery
 from app.models.chat import ChatSession
@@ -48,6 +52,20 @@ class ChatStreamRequest(BaseModel):
     session_id: Optional[str] = None
     query: str
     valid_node_ids: Optional[List[str]] = None
+    regenerate: bool = False  # the question was asked before; replace that exchange
+
+
+STOPPED = "*You stopped this answer, so it may be incomplete.*"
+
+
+async def own_session(db: AsyncSession, session_id: str, user_id: uuid.UUID):
+    try:
+        sid = uuid.UUID(session_id)
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=400, detail="Invalid session ID")
+    found = await db.execute(select(ChatSession).where(ChatSession.id == sid, ChatSession.user_id == user_id))
+    if not found.scalar_one_or_none():
+        raise HTTPException(status_code=404, detail="Session not found")
 
 
 def _history_to_messages(history: Optional[List[Dict]]):
@@ -126,8 +144,12 @@ async def chat_stream(
         db, payload.session_id, payload.repo_id, current_user.id
     )
     session_id = str(session.id)
+    if runs.active(session_id):
+        raise HTTPException(status_code=409, detail="The last question in this chat is still being answered.")
 
     try:
+        if payload.regenerate:
+            await chat_service.remove_last_exchange(db, session_id)
         await chat_service.append_message(db, session_id, role="user", content=payload.query)
     except Exception as e:
         logger.warning(f"Failed to persist user message: {e}")
@@ -137,7 +159,6 @@ async def chat_stream(
     # Trigger background title generation if no title exists or it's the first message
     title_task = None
     if len(history_messages) <= 1 or not session.title:
-        import asyncio
         from app.agents.nodes.qa_agent import generate_chat_title
         title_task = asyncio.create_task(generate_chat_title(payload.query))
 
@@ -150,82 +171,139 @@ async def chat_stream(
     nodes = (diagram or {}).get("nodes", [])
     index = RepoIndex(payload.repo_id, root=get_clone_path(payload.repo_id))
 
-    async def event_generator():
-        collected_answer = ""
-        collected_highlight = ""
-        collected_code_ref = None
-        collected_source_files: List[str] = []
-        metrics_payload: Dict = {}
+    async def answer(run: runs.ChatRun):
+        text, sources, metrics = "", {}, {}
+        # Its own connection: the request's one closes when the page goes away.
+        async with async_session_maker() as own_db:
+            try:
+                async for event in astream_chat(
+                    payload.query, index, session_id, nodes,
+                    chat_history=history_messages,
+                    valid_node_ids=payload.valid_node_ids or [],
+                    edges=(diagram or {}).get("edges", []),
+                ):
+                    kind = event.get("type")
+                    if kind == "done":
+                        continue  # said below, once the answer is saved
+                    if kind == "log":
+                        # Kept on the server: it holds the prompt and file contents.
+                        try:
+                            own_db.add_all(rows_for_run(session_id, event["events"]))
+                            await own_db.commit()
+                        except Exception as e:
+                            await own_db.rollback()
+                            logger.warning(f"Failed to persist agent log: {e}")
+                        continue
+                    if kind == "sources":
+                        sources = event
+                    elif kind == "metrics":
+                        metrics = event
+                    elif kind == "token":
+                        text += event.get("delta", "")
+                    run.publish(event)
+            except asyncio.CancelledError:
+                note = f"\n\n{STOPPED}" if text else "*You stopped this answer before it began.*"
+                text += note
+                run.publish({"type": "token", "delta": note})
+            except Exception as e:
+                logger.error(f"Chat stream failed: {e}", exc_info=True)
+                run.publish({"type": "error", "message": friendly_error(e)})
 
-        try:
-            async for event in astream_chat(
-                payload.query, index, session_id, nodes,
-                chat_history=history_messages,
-                valid_node_ids=payload.valid_node_ids or [],
-                edges=(diagram or {}).get("edges", []),
-            ):
-                if await request.is_disconnected():
-                    break
-                if event.get("type") == "sources":
-                    collected_highlight = event.get("highlight_node_id", "") or ""
-                    collected_code_ref = event.get("code_ref")
-                    collected_source_files = event.get("files", []) or []
-                elif event.get("type") == "metrics":
-                    metrics_payload = event
-                elif event.get("type") == "token":
-                    collected_answer += event.get("delta", "")
-                elif event.get("type") == "log":
-                    # Kept on the server: it holds the prompt and file contents.
-                    try:
-                        db.add_all(rows_for_run(session_id, event["events"]))
-                        await db.commit()
-                    except Exception as e:
-                        await db.rollback()
-                        logger.warning(f"Failed to persist agent log: {e}")
-                    continue
+            if text.strip():
+                try:
+                    await chat_service.append_message(
+                        own_db, session_id, role="assistant", content=text,
+                        highlight_node_id=sources.get("highlight_node_id") or None,
+                        code_ref=sources.get("code_ref"),
+                        source_files=sources.get("files") or [],
+                    )
+                except Exception as e:
+                    await own_db.rollback()
+                    logger.warning(f"Failed to persist assistant message: {e}")
+
+            if metrics:
+                try:
+                    await _persist_metrics(
+                        own_db, session_id=session_id, repo_id=payload.repo_id,
+                        question=payload.query, metrics=metrics,
+                        answer_length=len(text),
+                        highlight_node_id=sources.get("highlight_node_id") or None,
+                        user_id=user_id,
+                    )
+                except Exception as e:
+                    await own_db.rollback()
+                    logger.warning(f"Failed to persist qa_query metrics: {e}")
+
+            if text.strip() and not run.watchers:
+                try:
+                    await _tell_answer_is_ready(own_db, user_id, payload)
+                except Exception as e:
+                    await own_db.rollback()
+                    logger.warning(f"Failed to notify about an answer: {e}")
+
+    async def save_title():
+        title = await title_task
+        if title:
+            async with async_session_maker() as own_db:
+                await chat_service.set_session_title(own_db, session_id, title)
+
+    user_id = current_user.id
+    if title_task:
+        saving = asyncio.create_task(save_title())
+        _background.add(saving)
+        saving.add_done_callback(_background.discard)
+    return _follow(runs.start(session_id, answer))
+
+
+# asyncio only keeps weak references to tasks.
+_background: set = set()
+
+
+def _follow(run: runs.ChatRun) -> EventSourceResponse:
+    async def events():
+        async with aclosing(run.follow()) as following:  # so a page that leaves stops counting at once
+            async for event in following:
                 yield {"event": "message", "data": json.dumps(event)}
-        except Exception as e:
-            logger.error(f"Chat stream failed: {e}", exc_info=True)
-            err = {"type": "error", "message": friendly_error(e)}
-            yield {"event": "message", "data": json.dumps(err)}
-            yield {"event": "message", "data": json.dumps({"type": "done"})}
+        # Sent after the run has left the registry, so the next question is accepted.
+        yield {"event": "message", "data": json.dumps({"type": "done"})}
 
-        # Resolve title task if it was created
-        if title_task:
-            try:
-                generated_title = await title_task
-                if generated_title:
-                    from app.core.database import async_session_maker
-                    async with async_session_maker() as new_db:
-                        await chat_service.set_session_title(new_db, session_id, generated_title)
-                    yield {"event": "message", "data": json.dumps({"type": "title", "title": generated_title})}
-            except Exception as e:
-                logger.warning(f"Failed to await title task: {e}")
+    return EventSourceResponse(events())
 
-        if collected_answer.strip():
-            try:
-                await chat_service.append_message(
-                    db, session_id, role="assistant", content=collected_answer,
-                    highlight_node_id=collected_highlight or None,
-                    code_ref=collected_code_ref,
-                    source_files=collected_source_files,
-                )
-            except Exception as e:
-                logger.warning(f"Failed to persist assistant message: {e}")
 
-        if metrics_payload:
-            try:
-                await _persist_metrics(
-                    db, session_id=session_id, repo_id=payload.repo_id,
-                    question=payload.query, metrics=metrics_payload,
-                    answer_length=len(collected_answer),
-                    highlight_node_id=collected_highlight or None,
-                    user_id=current_user.id,
-                )
-            except Exception as e:
-                logger.warning(f"Failed to persist qa_query metrics: {e}")
+async def _tell_answer_is_ready(db: AsyncSession, user_id: uuid.UUID, payload: ChatStreamRequest):
+    if not (await get_preferences(db, user_id)).in_app:
+        return
+    repo = await db.get(Repo, uuid.UUID(payload.repo_id))
+    await create_notification(
+        db, user_id, "chat_answer", f"Answer ready — {(repo.name or '').removesuffix('.git')}",
+        payload.query[:200], link=f"/repo/{payload.repo_id}",
+    )
 
-    return EventSourceResponse(event_generator())
+
+@router.get("/sessions/{repo_id}/{session_id}/stream")
+async def follow_answer(
+    repo_id: str,
+    session_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Joins an answer that is still being written."""
+    await own_session(db, session_id, current_user.id)
+    run = runs.active(session_id)
+    if not run:
+        raise HTTPException(status_code=404, detail="No answer is being written")
+    return _follow(run)
+
+
+@router.post("/sessions/{repo_id}/{session_id}/stop")
+async def stop_answer(
+    repo_id: str,
+    session_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    await own_session(db, session_id, current_user.id)
+    return {"stopped": runs.stop(session_id)}
 
 
 async def _persist_metrics(
@@ -297,20 +375,11 @@ async def get_session_messages(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    from sqlalchemy import select
-    try:
-        sid = uuid.UUID(session_id)
-    except (ValueError, TypeError):
-        raise HTTPException(status_code=400, detail="Invalid session ID")
-    stmt = select(ChatSession).where(
-        ChatSession.id == sid,
-        ChatSession.user_id == current_user.id,
-    )
-    res = await db.execute(stmt)
-    if not res.scalar_one_or_none():
-        raise HTTPException(status_code=404, detail="Session not found")
+    await own_session(db, session_id, current_user.id)
+    # Asked before reading: an answer is saved before its run ends, so it is in one or the other.
+    answering = runs.active(session_id) is not None
     messages = await chat_service.load_history(db, session_id)
-    return {"session_id": session_id, "repo_id": repo_id, "messages": messages}
+    return {"session_id": session_id, "repo_id": repo_id, "messages": messages, "answering": answering}
 
 
 @router.get("/metrics/{session_id}")

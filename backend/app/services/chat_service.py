@@ -160,6 +160,19 @@ async def append_message(
     return msg
 
 
+async def remove_last_exchange(db: AsyncSession, session_id: str):
+    """Drops the last question and whatever followed it, before it is asked again."""
+    rows = (await db.execute(
+        select(ChatMessage)
+        .where(ChatMessage.session_id == uuid.UUID(session_id))
+        .order_by(ChatMessage.created_at.asc())
+    )).scalars().all()
+    last = max((i for i, row in enumerate(rows) if row.role == "user"), default=len(rows))
+    for row in rows[last:]:
+        await db.delete(row)
+    await db.commit()
+
+
 async def list_sessions_for_repo(
     db: AsyncSession, repo_id: str, user_id: uuid.UUID
 ) -> List[Dict[str, Any]]:
