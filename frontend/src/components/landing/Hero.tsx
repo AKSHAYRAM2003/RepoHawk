@@ -55,8 +55,8 @@ export default function Hero() {
         </ul>
       </div>
 
-      <div ref={panel} className="landing-rise mx-auto mt-16 max-w-[1200px] [animation-delay:450ms] md:max-w-[max(640px,min(1200px,calc((100svh-160px)*16/9)))]">
-        <motion.div style={{ scale }} className="motion-reduce:transform-none!">
+      <div ref={panel} className="landing-rise mx-auto mt-16 max-w-[1200px] [animation-delay:450ms]">
+        <motion.div style={{ scale }} className="motion-reduce:transform-none! md:transform-none!">
           <LaunchVideo active={!demoOpen} />
         </motion.div>
       </div>
