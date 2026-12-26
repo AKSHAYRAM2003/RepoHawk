@@ -53,6 +53,9 @@ export default function Navbar() {
   const [profileOpen, setProfileOpen] = useState(false);
   const [current, setCurrent] = useState("");
   const header = useRef<HTMLElement>(null);
+  // The section a mobile menu link asked for. Jumping while the menu closes does not work:
+  // Framer Motion restores the old scroll position when it measures the closing panel.
+  const wanted = useRef("");
 
   // Highlight the link for whichever section is crossing the middle of the screen.
   useEffect(() => {
@@ -234,7 +237,16 @@ export default function Navbar() {
             </div>
 
             {/* The bar itself grows into the menu, so there is one surface from closed to open. */}
-            <AnimatePresence initial={false}>
+            <AnimatePresence
+              initial={false}
+              onExitComplete={() => {
+                const id = wanted.current;
+                if (!id) return;
+                wanted.current = "";
+                window.history.pushState(null, "", `#${id}`);
+                document.getElementById(id)?.scrollIntoView();
+              }}
+            >
               {menuOpen && (
                 <motion.div
                   id="mobile-menu"
@@ -258,7 +270,11 @@ export default function Navbar() {
                         >
                           <a
                             href={`#${id}`}
-                            onClick={closeMenus}
+                            onClick={(event) => {
+                              event.preventDefault();
+                              wanted.current = id;
+                              closeMenus();
+                            }}
                             aria-current={current === id ? "location" : undefined}
                             className="flex items-center gap-3.5 rounded-2xl p-1.5 text-base tracking-[-0.025em] text-on-surface transition-colors hover:bg-primary/5 aria-[current]:bg-linear-to-r aria-[current]:from-[#3a57bb]/15 aria-[current]:to-[#00a195]/20"
                           >

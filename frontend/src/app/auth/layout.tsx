@@ -23,10 +23,12 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
             <Link
               href="/"
               data-minimize-target
-              className="flex h-10 items-center gap-2 rounded-full border border-outline-variant px-4 text-sm text-on-surface transition-colors hover:border-on-surface"
+              aria-label="Back to home"
+              className="flex h-10 items-center gap-2 whitespace-nowrap rounded-full border border-outline-variant px-4 text-sm text-on-surface transition-colors hover:border-on-surface"
             >
               <ArrowLeft size={16} strokeWidth={1.5} />
-              Back to home
+              <span className="sm:hidden">Home</span>
+              <span className="max-sm:hidden">Back to home</span>
             </Link>
           </div>
         </nav>

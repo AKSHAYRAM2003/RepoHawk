@@ -10,18 +10,21 @@ const STEPS = [
   {
     icon: GitBranch,
     title: "Connect a repository",
+    short: "Connect",
     text: "Paste a GitHub URL, or upload the project as a .zip or .tar.gz file of up to 50 MB.",
     window: "New repository",
   },
   {
     icon: MapIcon,
     title: "Read the map",
+    short: "Read map",
     text: "Parts are laid out in layers, from the interface down to the data. Links are read in Python, JavaScript and TypeScript.",
     window: "Architecture map",
   },
   {
     icon: MessageSquare,
     title: "Put it to work",
+    short: "Use it",
     text: "Ask a question, plan a change with Scout, or check your blind spots.",
     window: "Ask RepoHawk",
   },
@@ -93,7 +96,7 @@ function ConnectPreview() {
           <motion.li
             key={stage}
             {...appear(0.3 + i * 0.08)}
-            className="flex items-center justify-between rounded-xl border border-outline-variant/70 px-4 py-2.5 text-sm"
+            className="flex items-center justify-between rounded-xl border border-outline-variant/70 px-4 py-2.5 text-sm max-sm:py-1.5"
           >
             {stage}
             <motion.span
@@ -231,16 +234,16 @@ function Figure({ value, label, delay }: { value: number; label: string; delay: 
         initial={false}
         animate={{ rotateX: shown ? 0 : -90, opacity: shown ? 1 : 0 }}
         transition={{ delay: shown ? delay : 0, duration: still ? 0 : 0.7, ease: [0.22, 1, 0.36, 1] }}
-        className="landing-card h-full origin-top p-6"
+        className="landing-card h-full origin-top p-6 max-sm:p-4"
       >
         <p className="sr-only">
           {value}% {label}
         </p>
         <div aria-hidden="true">
-          <span ref={number} className="landing-figure text-6xl leading-none tracking-[-0.04em] tabular-nums">
+          <span ref={number} className="landing-figure text-6xl max-sm:text-4xl leading-none tracking-[-0.04em] tabular-nums">
             {value}%
           </span>
-          <span className="mt-5 block h-2.5 overflow-hidden rounded-full bg-primary/15">
+          <span className="mt-5 block h-2.5 max-sm:mt-3 max-sm:h-1.5 overflow-hidden rounded-full bg-primary/15">
             <motion.span
               initial={false}
               animate={{ scaleX: shown ? value / 100 : 0 }}
@@ -248,7 +251,7 @@ function Figure({ value, label, delay }: { value: number; label: string; delay: 
               className="landing-bar block h-full origin-left rounded-full"
             />
           </span>
-          <span className="mt-4 block text-base leading-6 text-on-surface-variant">{label}</span>
+          <span className="mt-4 block text-base leading-6 max-sm:mt-2.5 max-sm:text-[13px] max-sm:leading-5 text-on-surface-variant">{label}</span>
         </div>
       </motion.div>
     </div>
@@ -270,22 +273,24 @@ export default function HowItWorks() {
           lead="The steps play in turn. Choose one to jump to it."
         />
 
-        <div ref={steps} className="landing-steps mt-14 grid gap-5 lg:grid-cols-[5fr_7fr]">
-          <ol className="flex flex-col gap-3">
+        <div ref={steps} className="landing-steps mt-14 grid gap-5 max-sm:mt-8 max-sm:gap-3 lg:grid-cols-[5fr_7fr]">
+          {/* Phones get three small tabs and one description, so the preview stays on the same screen. */}
+          <ol className="flex flex-col gap-3 max-sm:grid max-sm:grid-cols-3 max-sm:gap-2">
             {STEPS.map((item, i) => (
               <li key={item.title} className="flex-1">
                 <button
                   type="button"
                   onClick={() => setStep(i)}
                   aria-pressed={step === i}
-                  className="landing-card relative flex h-full w-full items-center gap-4 overflow-hidden p-5 text-left transition-[border-color,box-shadow] aria-pressed:border-primary! aria-pressed:shadow-lg aria-pressed:shadow-primary/10"
+                  className="landing-card relative flex h-full w-full items-center gap-4 overflow-hidden p-5 text-left max-sm:flex-col max-sm:gap-2 max-sm:px-1 max-sm:pt-3 max-sm:pb-3.5 max-sm:text-center transition-[border-color,box-shadow] aria-pressed:border-primary! aria-pressed:shadow-lg aria-pressed:shadow-primary/10"
                 >
                   <span
                     className={`flex size-11 shrink-0 items-center justify-center rounded-xl transition-colors ${step === i ? "landing-cta text-white" : "bg-primary/10 text-primary"}`}
                   >
                     <item.icon size={20} strokeWidth={1.5} />
                   </span>
-                  <span>
+                  <span className="text-sm leading-5 sm:hidden">{item.short}</span>
+                  <span className="max-sm:hidden">
                     <span className="block text-xl leading-7 tracking-[-0.025em]">
                       {i + 1}. {item.title}
                     </span>
@@ -304,14 +309,15 @@ export default function HowItWorks() {
               </li>
             ))}
           </ol>
+          <p className="min-h-18 text-base leading-6 text-pretty text-on-surface-variant sm:hidden">{STEPS[step].text}</p>
 
-          <div className="landing-preview landing-night flex min-h-[520px] items-center rounded-2xl p-4 sm:p-8">
+          <div className="landing-preview landing-night flex min-h-[520px] items-center rounded-2xl p-4 max-sm:min-h-[504px] max-sm:p-3 sm:p-8">
             <div className="landing-window mx-auto w-full max-w-[520px] rounded-2xl">
               <div aria-hidden="true" className="landing-window-bar flex h-10 items-center gap-2 px-4">
                 <TrafficLights />
                 <span className="mx-auto pr-12 text-xs text-on-surface-variant">{STEPS[step].window}</span>
               </div>
-              <div className="p-5 text-on-surface sm:min-h-[400px]">
+              <div className="p-5 text-on-surface max-sm:p-3.5 sm:min-h-[400px]">
                 <AnimatePresence mode="wait" initial={false}>
                   <motion.div key={step} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
                     {/* Mounted only on screen, so each preview starts from its first frame. */}
@@ -323,9 +329,9 @@ export default function HowItWorks() {
           </div>
         </div>
 
-        <div className="mt-20">
+        <div className="mt-20 max-sm:mt-12">
           <h3 className="font-sans text-2xl leading-8 font-normal tracking-[-0.025em] sm:text-3xl">How accurate is the map?</h3>
-          <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-8 grid gap-5 max-sm:mt-5 max-sm:grid-cols-2 max-sm:gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {RESULTS.map((result, i) => (
               <Figure key={result.label} {...result} delay={i * 0.12} />
             ))}
