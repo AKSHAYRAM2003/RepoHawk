@@ -78,7 +78,7 @@ function ConnectPreview() {
         GitHub repository URL
       </motion.p>
       <motion.div {...appear(0.05)} className="mt-2 flex flex-col gap-2 sm:flex-row">
-        <p className="min-w-0 flex-1 rounded-xl border-2 border-primary/50 bg-primary/5 px-4 py-2.5 font-mono text-sm">
+        <p className="min-w-0 flex-1 rounded-xl border-2 border-primary/50 bg-primary/5 px-4 py-2.5 font-mono text-sm max-sm:px-2.5 max-sm:text-[11px] max-sm:leading-5">
           <span className="landing-type">github.com/miguelgrinberg/microblog</span>
         </p>
         <p className="landing-cta rounded-xl px-5 py-3 text-center text-sm text-white">Run RepoHawk</p>
@@ -273,7 +273,7 @@ export default function HowItWorks() {
           lead="The steps play in turn. Choose one to jump to it."
         />
 
-        <div ref={steps} className="landing-steps mt-14 grid gap-5 max-sm:mt-8 max-sm:gap-3 lg:grid-cols-[5fr_7fr]">
+        <div ref={steps} className="landing-steps mt-14 grid grid-cols-1 gap-5 max-sm:mt-8 max-sm:gap-3 lg:grid-cols-[5fr_7fr]">
           {/* Phones get three small tabs and one description, so the preview stays on the same screen. */}
           <ol className="flex flex-col gap-3 max-sm:grid max-sm:grid-cols-3 max-sm:gap-2">
             {STEPS.map((item, i) => (
