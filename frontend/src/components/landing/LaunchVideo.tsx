@@ -10,7 +10,7 @@ const DESCRIPTION =
 const control =
   "flex size-10 cursor-pointer items-center justify-center rounded-full border border-white/30 bg-[#0e1124]/45 text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.22),0_4px_14px_rgb(8_12_31/0.22)] backdrop-blur-md backdrop-saturate-150 transition-colors hover:bg-[#0e1124]/65 focus-visible:outline-white! max-sm:size-8";
 
-/** Loops while it is on screen. It starts silent, because browsers only allow sound after a click. */
+/** Loops while it is on screen, with sound. Browsers that block sound until a click get it on the first one. */
 export default function LaunchVideo({ active = true }: { active?: boolean }) {
   const frame = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
@@ -18,7 +18,8 @@ export default function LaunchVideo({ active = true }: { active?: boolean }) {
   const [visible, setVisible] = useState(false);
   const [seen, setSeen] = useState(false);
   const [stopped, setStopped] = useState(false);
-  const [muted, setMuted] = useState(true);
+  const [muted, setMuted] = useState(false);
+  const soundOnClick = useRef<AbortController>(null);
 
   useEffect(() => {
     let first = true;
@@ -75,9 +76,18 @@ export default function LaunchVideo({ active = true }: { active?: boolean }) {
     const element = video.current!;
     if (!playing) return element.pause();
     element.play().catch((error: DOMException) => {
-      if (error.name === "NotAllowedError") setStopped(true);
+      if (error.name !== "NotAllowedError") return;
+      if (element.muted) return setStopped(true);
+      element.muted = true;
+      setMuted(true);
+      element.play().catch(() => setStopped(true));
+      soundOnClick.current?.abort();
+      soundOnClick.current = new AbortController();
+      window.addEventListener("click", () => setMuted(false), { once: true, signal: soundOnClick.current.signal });
     });
   }, [playing]);
+
+  useEffect(() => () => soundOnClick.current?.abort(), []);
 
   return (
     // The outer box keeps the video's place on the page while the frame is lifted out of it.
