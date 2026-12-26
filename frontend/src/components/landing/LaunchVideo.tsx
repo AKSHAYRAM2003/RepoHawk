@@ -83,7 +83,11 @@ export default function LaunchVideo({ active = true }: { active?: boolean }) {
       element.play().catch(() => setStopped(true));
       soundOnClick.current?.abort();
       soundOnClick.current = new AbortController();
-      window.addEventListener("click", () => setMuted(false), { once: true, signal: soundOnClick.current.signal });
+      const unmute = () => {
+        soundOnClick.current = null;
+        setMuted(false);
+      };
+      window.addEventListener("click", unmute, { once: true, signal: soundOnClick.current.signal });
     });
   }, [playing]);
 
@@ -95,7 +99,7 @@ export default function LaunchVideo({ active = true }: { active?: boolean }) {
     <div
       ref={frame}
       className={`landing-window ${
-        full ? "fixed inset-0 m-0 size-full max-h-none max-w-none overflow-hidden border-0! bg-black! p-0 shadow-none!" : "relative h-full rounded-2xl"
+        full ? "group fixed inset-0 m-0 size-full max-h-none max-w-none overflow-hidden border-0! bg-black! p-0 shadow-none!" : "group relative h-full rounded-2xl"
       }`}
     >
       <video
@@ -109,12 +113,26 @@ export default function LaunchVideo({ active = true }: { active?: boolean }) {
         playsInline
         preload="none"
         aria-label={DESCRIPTION}
-        className={`block size-full ${full ? "bg-black object-contain" : "rounded-[15px] bg-[#02061c] object-cover"}`}
+        // The first click turns a blocked video's sound on, so it must not pause it too.
+        onClick={() => !soundOnClick.current && setStopped(!stopped)}
+        className={`block size-full cursor-pointer ${full ? "bg-black object-contain" : "rounded-[15px] bg-[#02061c] object-cover"}`}
       />
+      {/* Shown on hover, and kept up while paused so touch screens can start it again. */}
+      <button
+        type="button"
+        onClick={() => setStopped(!stopped)}
+        aria-label={stopped ? "Play the video" : "Pause the video"}
+        className={`${control} absolute top-1/2 left-1/2 size-20! -translate-1/2 transition-[opacity,background-color] max-sm:size-14! ${
+          stopped ? "" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+        }`}
+      >
+        {stopped ? (
+          <Play fill="currentColor" strokeWidth={0} className="size-8 max-sm:size-6" />
+        ) : (
+          <Pause fill="currentColor" strokeWidth={0} className="size-8 max-sm:size-6" />
+        )}
+      </button>
       <div className="absolute top-3 right-3 flex gap-2 max-sm:top-2 max-sm:right-2 max-sm:gap-1.5">
-        <button type="button" onClick={() => setStopped(!stopped)} aria-label={stopped ? "Play the video" : "Pause the video"} className={control}>
-          {stopped ? <Play size={15} fill="currentColor" strokeWidth={0} /> : <Pause size={15} fill="currentColor" strokeWidth={0} />}
-        </button>
         <button type="button" onClick={() => setMuted(!muted)} aria-label={muted ? "Turn sound on" : "Turn sound off"} className={control}>
           {muted ? <VolumeX size={17} /> : <Volume2 size={17} />}
         </button>
