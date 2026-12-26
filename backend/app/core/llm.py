@@ -76,7 +76,11 @@ def _extract_json(text: str) -> dict:
         return json.loads(cleaned)
 
 
-def _invoke_with_retry(llm: ChatOpenAI, prompt_or_messages, input_data: dict = None, max_retries: int = 3):
+def _configured_fallbacks() -> list:
+    return [m.strip() for m in settings.LLM_FALLBACK_MODELS.split(",") if m.strip()]
+
+
+def _invoke_with_retry(llm: ChatOpenAI, prompt_or_messages, input_data: dict = None, max_retries: Optional[int] = None):
     """
     Invoke an LLM with exponential backoff retry on transient errors.
     Falls back to MODEL_FALLBACK after exhausting retries.
@@ -101,6 +105,7 @@ def _invoke_with_retry(llm: ChatOpenAI, prompt_or_messages, input_data: dict = N
             content = getattr(result, "content", None) or ""
             return _extract_json(content)
 
+    max_retries = max_retries or settings.LLM_MAX_RETRIES
     last_error = None
     for attempt in range(1, max_retries + 1):
         try:
@@ -142,6 +147,7 @@ def _invoke_with_retry(llm: ChatOpenAI, prompt_or_messages, input_data: dict = N
         "nex-agi/nex-n2.5-pro:free",
         "cohere/north-mini-code:free",
     ]
+    fallback_models = _configured_fallbacks() or fallback_models
     # Remove duplicates preserving order
     seen = set()
     unique_fallbacks = [m for m in fallback_models if m and not (m in seen or seen.add(m))]
@@ -170,11 +176,12 @@ def _invoke_with_retry(llm: ChatOpenAI, prompt_or_messages, input_data: dict = N
     raise last_error or RuntimeError("LLM invocation failed across all primary and fallback models.")
 
 
-def invoke_with_fallback(llm: ChatOpenAI, messages, max_retries: int = 3):
+def invoke_with_fallback(llm: ChatOpenAI, messages, max_retries: Optional[int] = None):
     """
     Invokes the LLM with exponential backoff on transient errors,
     and falls back to a chain of alternative free OpenRouter models if it fails.
     """
+    max_retries = max_retries or settings.LLM_MAX_RETRIES
     last_error = None
     for attempt in range(1, max_retries + 1):
         try:
@@ -207,6 +214,7 @@ def invoke_with_fallback(llm: ChatOpenAI, messages, max_retries: int = 3):
         "nex-agi/nex-n2.5-pro:free",
         "cohere/north-mini-code:free",
     ]
+    fallback_models = _configured_fallbacks() or fallback_models
     seen = set()
     unique_fallbacks = [m for m in fallback_models if m and not (m in seen or seen.add(m))]
 
@@ -271,6 +279,14 @@ def get_chat_llm():
         from app.core.bedrock import get_bedrock_llm
         return get_bedrock_llm("chat")
     return get_llm(model=settings.MODEL_CHAT, temperature=0.1, timeout=30.0, max_tokens=8_000)
+
+
+def get_chat_backups() -> list:
+    """Models to try when the chat model fails. Bedrock has none."""
+    if settings.LLM_PROVIDER_CHAT == "bedrock":
+        return []
+    return [get_llm(model=name, temperature=0.1, timeout=30.0, max_tokens=8_000)
+            for name in _configured_fallbacks() or [settings.MODEL_FALLBACK]]
 
 
 def get_rewrite_llm():

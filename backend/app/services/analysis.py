@@ -9,13 +9,13 @@ import logging
 from datetime import datetime, timedelta
 from sqlalchemy.ext.asyncio import AsyncSession
 import sqlalchemy as sa
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from app.models.repo import Repo
 from app.models.user import User
 from app.models.diagram import Diagram
-from app.models.notification import Notification
 from app.agents.graph import analysis_graph
 from app.core.progress import progress_manager, task_manager
+from app.services.notification_service import create_notification, get_preferences
 
 # An analysis has a 300s timeout per step and at most a handful of steps, so a
 # run older than this cannot still be making progress.
@@ -66,6 +66,22 @@ async def recover_stale_analyses(db_factory):
             repo.logs = current_logs
         await db.commit()
         logger.info(f"Startup recovery: cleaned {len(stale)} stale repo(s).")
+
+
+def start_analysis(repo_id: uuid.UUID, db_factory) -> asyncio.Task:
+    """Runs an analysis on its own, whatever page the user is on or closes."""
+    progress_manager.forget(str(repo_id))
+    task = asyncio.create_task(run_repo_analysis(repo_id, db_factory))
+    task_manager.register_task(str(repo_id), task)
+    task.add_done_callback(lambda done: task_manager.unregister_task(str(repo_id), done))
+    return task
+
+
+async def _notify(db: AsyncSession, repo: Repo, notif_type: str, title: str, body: str):
+    """Tell the owner how a run ended, unless they turned that alert off."""
+    if not repo.user_id or not getattr(await get_preferences(db, repo.user_id), notif_type):
+        return
+    await create_notification(db, repo.user_id, notif_type, title, body, link=f"/repo/{repo.id}")
 
 
 async def run_repo_analysis(repo_id: uuid.UUID, db_factory):
@@ -166,15 +182,7 @@ async def run_repo_analysis(repo_id: uuid.UUID, db_factory):
                     repo.analysis_status = "failed"
                     await _safe_commit(db)
 
-                    notif = Notification(
-                        user_id=repo.user_id,
-                        type="analysis_failed",
-                        title=f"Analysis failed — {repo.name}",
-                        body=final_state["error"][:200],
-                        link=f"/repo/{repo.id}",
-                    )
-                    db.add(notif)
-                    await _safe_commit(db)
+                    await _notify(db, repo, "analysis_failed", f"Analysis failed — {repo.name}", final_state["error"][:200])
                     # Publish failure status
                     event_data = {
                         "step": "pipeline_error",
@@ -211,6 +219,8 @@ async def run_repo_analysis(repo_id: uuid.UUID, db_factory):
                         "nodes": final_state.get("reactflow_nodes", []),
                         "edges": final_state.get("reactflow_edges", [])
                     }
+                # The last diagram stayed on screen until now.
+                await db.execute(delete(Diagram).where(Diagram.repo_id == repo.id))
                 db.add(new_diagram)
 
                 # 4. Update Repo
@@ -221,15 +231,7 @@ async def run_repo_analysis(repo_id: uuid.UUID, db_factory):
                 await _safe_commit(db)
 
                 # Notify user of completion
-                notif = Notification(
-                    user_id=repo.user_id,
-                    type="analysis_complete",
-                    title=f"Analysis complete — {repo.name}",
-                    body=f"Architecture diagram generated with {final_state.get('total_files', 0)} files analyzed",
-                    link=f"/repo/{repo.id}",
-                )
-                db.add(notif)
-                await _safe_commit(db)
+                await _notify(db, repo, "analysis_complete", f"Analysis complete — {repo.name}", f"Architecture diagram generated with {final_state.get('total_files', 0)} files analyzed")
 
                 # Publish completion status
                 final_event = {
@@ -245,6 +247,7 @@ async def run_repo_analysis(repo_id: uuid.UUID, db_factory):
 
             except asyncio.TimeoutError:
                 await db.rollback()
+                await db.refresh(repo)  # a rollback empties the row
                 repo.analysis_status = "failed"
                 timeout_event = {
                     "step": "pipeline_error",
@@ -257,19 +260,12 @@ async def run_repo_analysis(repo_id: uuid.UUID, db_factory):
                 await _safe_commit(db)
                 progress_manager.publish(str(repo_id), timeout_event)
 
-                notif = Notification(
-                    user_id=repo.user_id,
-                    type="analysis_failed",
-                    title=f"Analysis timed out — {repo.name}",
-                    body="A single step exceeded 5 minutes. Try a smaller repository.",
-                    link=f"/repo/{repo.id}",
-                )
-                db.add(notif)
-                await _safe_commit(db)
+                await _notify(db, repo, "analysis_failed", f"Analysis timed out — {repo.name}", "A single step exceeded 5 minutes. Try a smaller repository.")
 
             except asyncio.CancelledError:
                 # Handle cancellation explicitly
                 await db.rollback()
+                await db.refresh(repo)  # a rollback empties the row
                 repo.analysis_status = "failed"
                 cancel_event = {
                     "step": "pipeline_cancelled",
@@ -289,6 +285,7 @@ async def run_repo_analysis(repo_id: uuid.UUID, db_factory):
                 logger.error(traceback.format_exc())
                 # Rollback any broken transaction before writing failure status
                 await db.rollback()
+                await db.refresh(repo)  # a rollback empties the row
                 repo.analysis_status = "failed"
                 error_event = {
                     "step": "pipeline_error",
@@ -301,15 +298,7 @@ async def run_repo_analysis(repo_id: uuid.UUID, db_factory):
                 await _safe_commit(db)
                 progress_manager.publish(str(repo_id), error_event)
 
-                notif = Notification(
-                    user_id=repo.user_id,
-                    type="analysis_failed",
-                    title=f"Analysis failed — {repo.name}",
-                    body=str(e)[:200],
-                    link=f"/repo/{repo.id}",
-                )
-                db.add(notif)
-                await _safe_commit(db)
+                await _notify(db, repo, "analysis_failed", f"Analysis failed — {repo.name}", str(e)[:200])
     finally:
-        task_manager.unregister_task(str(repo_id))
+        task_manager.unregister_task(str(repo_id), current_task)
 

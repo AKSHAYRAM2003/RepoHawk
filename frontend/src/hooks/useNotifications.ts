@@ -1,6 +1,13 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
+import { useRouter } from "next/navigation";
+import { sileo } from "sileo";
+
+/** Sent when an analysis ends, so open pages can load the new result. */
+export const ANALYSIS_ENDED = "repohawk-analysis-ended";
+
+const POLL_MS = 10000;
 
 interface Notification {
   id: string;
@@ -12,7 +19,11 @@ interface Notification {
   created_at: string | null;
 }
 
+// Kept outside the hook: moving between menus must not announce or miss anything.
+let known: Set<string> | null = null;
+
 export function useNotifications() {
+  const router = useRouter();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -25,8 +36,21 @@ export function useNotifications() {
         fetch("/api/notifications/unread-count", { cache: "no-store" }),
       ]);
       if (notifsRes.ok) {
-        const data = await notifsRes.json();
+        const data: Notification[] = await notifsRes.json();
         setNotifications(data);
+        const before = known;
+        known = new Set(data.map((n) => n.id));
+        const fresh = before ? data.filter((n) => !before.has(n.id) && /^(analysis|chat)_/.test(n.type)) : [];
+        for (const n of fresh) {
+          const show = n.type === "analysis_failed" ? sileo.error : sileo.success;
+          show({
+            title: n.title,
+            description: n.body ?? "",
+            duration: 8000,
+            button: n.link ? { title: "Open", onClick: () => router.push(n.link!) } : undefined,
+          });
+        }
+        if (fresh.some((n) => n.type.startsWith("analysis_"))) window.dispatchEvent(new Event(ANALYSIS_ENDED));
       }
       if (countRes.ok) {
         const { count } = await countRes.json();
@@ -37,11 +61,11 @@ export function useNotifications() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [router]);
 
   useEffect(() => {
     fetchNotifications();
-    intervalRef.current = setInterval(fetchNotifications, 30000);
+    intervalRef.current = setInterval(fetchNotifications, POLL_MS);
     return () => {
       if (intervalRef.current) clearInterval(intervalRef.current);
     };

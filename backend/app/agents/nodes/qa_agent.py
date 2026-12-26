@@ -24,8 +24,7 @@ from pydantic import BaseModel, Field
 from app.agents.state import QAState, CodeRef
 from app.core.friendly_errors import friendly_error
 from app.core.llm import get_chat_llm, get_rewrite_llm, invoke_with_fallback
-from app.core.embeddings import get_embeddings
-from app.core.vector_store import get_chroma_client
+from app.core.vector_store import get_chroma_client, query_collection
 from langchain_core.messages import HumanMessage, AIMessage, SystemMessage
 
 logger = logging.getLogger("repohawk.qa_agent")
@@ -307,21 +306,6 @@ def qa_agent_node(state: Dict[str, Any]) -> Dict[str, Any]:
         # For this sync fallback path we use the original question directly.
         rewritten_question = question
 
-        # ── 2. Embed the question ─────────────────────────────────────────
-        embeddings_client = get_embeddings()
-        try:
-            query_vector = embeddings_client.embed_query(rewritten_question)
-        except Exception as embed_err:
-            logger.error(f"QA Agent: Failed to embed question — {embed_err}")
-            return {
-                "error": str(embed_err),
-                "answer": (
-                    "I encountered an issue connecting to the embedding service. "
-                    "Please try again in a moment."
-                ),
-                "source_files": [],
-            }
-
         # ── 3. Retrieve from ChromaDB ─────────────────────────────────────────
         collection_name = f"repo_{repo_id.replace('-', '_')}"
         client = get_chroma_client()
@@ -342,10 +326,7 @@ def qa_agent_node(state: Dict[str, Any]) -> Dict[str, Any]:
                 "retrieved_chunks": [],
             }
 
-        results = collection.query(
-            query_embeddings=[query_vector],
-            n_results=min(TOP_K, collection.count()),
-        )
+        results = query_collection(collection, rewritten_question, min(TOP_K, collection.count()))
 
         raw_chunks: List[str] = results.get("documents", [[]])[0]
         raw_metadatas: List[Dict] = results.get("metadatas", [[]])[0]
@@ -585,25 +566,6 @@ async def astream_qa_answer(
             logger.warning(f"QA stream: rewrite failed ({e}), using original")
             rewritten_question = question
 
-        # 3. Embed (async to avoid blocking the event loop)
-        embeddings_client = get_embeddings()
-        try:
-            query_vector = await embeddings_client.embed_query_async(rewritten_question)
-        except Exception as embed_err:
-            logger.warning(f"QA stream: embedding failed ({embed_err})")
-            yield {"type": "error", "message": friendly_error(embed_err)}
-            yield {
-                "type": "metrics",
-                "latency_total_ms": int((_time.monotonic() - started_at) * 1000),
-                "num_chunks_retrieved": 0,
-                "num_chunks_kept": 0,
-                "latency_retrieval_ms": 0,
-                "latency_llm_ms": 0,
-                "rewritten_question": rewritten_question,
-            }
-            yield {"type": "done"}
-            return
-
         # 3. Retrieve
         retrieval_start = _time.monotonic()
         collection_name = f"repo_{repo_id.replace('-', '_')}"
@@ -631,10 +593,9 @@ async def astream_qa_answer(
             yield {"type": "done"}
             return
 
-        results = collection.query(
-            query_embeddings=[query_vector],
-            n_results=min(TOP_K, collection.count()),
-        )
+        import asyncio
+        results = await asyncio.to_thread(
+            query_collection, collection, rewritten_question, min(TOP_K, collection.count()))
         raw_chunks = results.get("documents", [[]])[0]
         raw_metadatas = results.get("metadatas", [[]])[0]
         raw_distances = (results.get("distances") or [[]])[0]

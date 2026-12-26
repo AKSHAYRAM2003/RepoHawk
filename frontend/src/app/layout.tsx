@@ -45,7 +45,8 @@ export default function RootLayout({
           rel="stylesheet"
         />
       </head>
-      <body className="min-h-full flex flex-col font-sans transition-colors duration-300">
+      {/* Browser extensions such as Grammarly add attributes here before React starts. */}
+      <body suppressHydrationWarning className="min-h-full flex flex-col font-sans transition-colors duration-300">
         <ClerkProvider>
           <AuthProvider>
           <ThemeProvider>

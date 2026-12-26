@@ -1,29 +1,18 @@
 "use client";
 
 /**
- * QAChatPanel: chat about the repository
- *
- * Features:
- *  - Lightweight markdown renderer (code blocks, bold, lists, inline code)
- *  - Typing indicator with staggered bounce animation
- *  - Suggestion chips for onboarding (shown when chat is empty)
- *  - Source file pills → click to dispatch repohawk-highlight-node event
- *  - Node highlight pill → automatically fires on AI response with node ID
- *  - Auto-scroll, auto-resize textarea, keyboard shortcuts
- *  - Honest fallback: shows error messages cleanly without panic
+ * Chat about one repository. The server writes each answer on its own, so this
+ * panel only watches: it can close, come back and pick the answer up again.
  */
 
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
 import {
-  AlertCircle, ArrowUp, Check, ChevronDown, ChevronRight, ChevronUp, Clock, Copy,
-  Crosshair, Gauge, History, RefreshCw, Search, Square, SquarePen, Trash2,
+  AlertCircle, ArrowDown, ArrowUp, Check, ChevronRight, Clock, Copy,
+  Crosshair, FileCode2, Gauge, History, Loader2, RefreshCw, Search, Square, SquarePen, Trash2,
 } from "lucide-react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
-import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
-import { vscDarkPlus } from "react-syntax-highlighter/dist/cjs/styles/prism";
 import { sileo } from "sileo";
 import StepList from "@/components/agents/StepList";
+import ChatAnswer, { FileChip, useCopy } from "./ChatAnswer";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -37,7 +26,7 @@ interface ChatMessage {
   codeRef?: { file: string; line_start: number; line_end: number };
   isLoading?: boolean;
   isStreaming?: boolean;        // True while tokens are still arriving
-  isStopped?: boolean;          // True if user pressed Stop mid-stream
+  accepted?: boolean;           // The server has stored the question, so asking again replaces it
   isError?: boolean;
   isRateLimited?: boolean;      // True if HTTP 429 triggered
   retryAfterSeconds?: number;   // Seconds until rate limit expires
@@ -55,319 +44,15 @@ const SUGGESTIONS = [
   "Describe the overall tech stack",
 ];
 
-// ── Markdown Components ───────────────────────────────────────────────────────
+const LOST = "The connection to RepoHawk was lost. Check your internet, then ask again.";
 
-function CollapsibleCodeBlock({ lang, code }: { lang: string; code: string }) {
-  const [copied, setCopied] = useState(false);
-  const [isExpanded, setIsExpanded] = useState(true);
-  
-  const copy = () => {
-    navigator.clipboard.writeText(code).catch(() => {});
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  const lineCount = code.split("\n").length;
-  const isLarge = lineCount > 15;
-
-  return (
-    <div
-      style={{
-        margin: "8px 0",
-        borderRadius: 10,
-        background: "#1e1e1e",
-        border: "1px solid var(--outline-variant)",
-        overflow: "hidden",
-      }}
-    >
-      {/* Header bar */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          padding: "4px 12px",
-          borderBottom: "1px solid rgba(255, 255, 255, 0.1)",
-          background: "rgba(0, 0, 0, 0.2)",
-        }}
-      >
-        <span
-          style={{
-            fontSize: 9,
-            fontWeight: 700,
-            color: "rgba(255, 255, 255, 0.7)",
-            textTransform: "uppercase",
-            letterSpacing: "0.1em",
-          }}
-        >
-          {lang || "code"}
-        </span>
-        <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
-          {isLarge && (
-            <button
-              onClick={() => setIsExpanded(!isExpanded)}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 4,
-                background: "none",
-                border: "none",
-                cursor: "pointer",
-                color: "rgba(255, 255, 255, 0.7)",
-                fontSize: 10,
-                fontWeight: 600,
-                transition: "color 0.2s",
-                padding: "2px 0",
-              }}
-            >
-              {isExpanded ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
-              {isExpanded ? "Collapse" : "Expand"}
-            </button>
-          )}
-          <button
-            onClick={copy}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 4,
-              background: "none",
-              border: "none",
-              cursor: "pointer",
-              color: copied ? "#10b981" : "rgba(255, 255, 255, 0.7)",
-              fontSize: 10,
-              fontWeight: 600,
-              transition: "color 0.2s",
-              padding: "2px 0",
-            }}
-          >
-            {copied ? <Check size={9} /> : <Copy size={9} />}
-            {copied ? "Copied" : "Copy"}
-          </button>
-        </div>
-      </div>
-      
-      {/* Code content */}
-      <div 
-        style={{ 
-          maxHeight: isExpanded ? (isLarge ? "400px" : "none") : "0", 
-          overflowY: "auto",
-          transition: "max-height 0.3s ease-in-out",
-          display: isExpanded ? "block" : "none",
-        }}
-      >
-        <SyntaxHighlighter
-          style={vscDarkPlus as any}
-          language={lang || "text"}
-          PreTag="div"
-          customStyle={{
-            margin: 0,
-            padding: "10px 14px",
-            background: "transparent",
-            fontSize: 11,
-            fontFamily: "'JetBrains Mono', 'Fira Code', monospace",
-            color: "#e2e8f0",
-          }}
-        >
-          {code}
-        </SyntaxHighlighter>
-      </div>
-      
-      {isLarge && !isExpanded && (
-        <div 
-          style={{ 
-            padding: "8px 14px", 
-            fontSize: 11, 
-            color: "rgba(255, 255, 255, 0.5)",
-            fontStyle: "italic" 
-          }}
-        >
-          {lineCount} lines hidden...
-        </div>
-      )}
-    </div>
-  );
-}
-
-const MarkdownComponents: import("react-markdown").Components = {
-  p: ({ children }) => (
-    <p style={{ fontSize: 12.5, color: "var(--on-surface-variant)", lineHeight: 1.7, margin: "4px 0", wordBreak: "break-word", overflowWrap: "anywhere" }}>
-      {children}
-    </p>
-  ),
-  a: ({ href, children }) => (
-    <a href={href} target="_blank" rel="noreferrer" style={{ color: "var(--primary)", textDecoration: "underline", wordBreak: "break-word" }}>
-      {children}
-    </a>
-  ),
-  table: ({ children, ...props }: any) => (
-    <div
-      style={{
-        width: "100%",
-        maxWidth: "100%",
-        overflowX: "auto",
-        margin: "12px 0 16px",
-        borderRadius: 10,
-        border: "1px solid var(--outline-variant)",
-        background: "color-mix(in srgb, var(--surface-container-highest) 35%, transparent)",
-        boxShadow: "0 2px 10px rgba(0,0,0,0.18)",
-        scrollbarWidth: "thin",
-        scrollbarColor: "color-mix(in srgb, var(--primary) 30%, transparent) transparent",
-        WebkitOverflowScrolling: "touch",
-      }}
-    >
-      <table
-        style={{
-          width: "100%",
-          minWidth: "max-content",
-          borderCollapse: "separate",
-          borderSpacing: 0,
-          fontSize: 12,
-          textAlign: "left",
-          lineHeight: 1.55,
-        }}
-        {...props}
-      >
-        {children}
-      </table>
-    </div>
-  ),
-  thead: ({ children, ...props }: any) => (
-    <thead
-      style={{
-        background: "color-mix(in srgb, var(--surface-container-highest) 90%, transparent)",
-        borderBottom: "1px solid var(--outline-variant)",
-      }}
-      {...props}
-    >
-      {children}
-    </thead>
-  ),
-  tbody: ({ children, ...props }: any) => (
-    <tbody {...props}>
-      {children}
-    </tbody>
-  ),
-  tr: ({ children, ...props }: any) => (
-    <tr
-      style={{
-        borderBottom: "1px solid color-mix(in srgb, var(--outline-variant) 40%, transparent)",
-        transition: "background 0.15s ease",
-      }}
-      onMouseEnter={(e) => {
-        (e.currentTarget as HTMLTableRowElement).style.background =
-          "color-mix(in srgb, var(--primary) 7%, transparent)";
-      }}
-      onMouseLeave={(e) => {
-        (e.currentTarget as HTMLTableRowElement).style.background = "transparent";
-      }}
-      {...props}
-    >
-      {children}
-    </tr>
-  ),
-  th: ({ children, ...props }: any) => (
-    <th
-      style={{
-        padding: "9px 13px",
-        fontWeight: 700,
-        color: "var(--on-surface)",
-        fontSize: 11.5,
-        letterSpacing: "0.02em",
-        whiteSpace: "nowrap",
-        borderRight: "1px solid color-mix(in srgb, var(--outline-variant) 30%, transparent)",
-        borderBottom: "1px solid var(--outline-variant)",
-      }}
-      {...props}
-    >
-      {children}
-    </th>
-  ),
-  td: ({ children, ...props }: any) => (
-    <td
-      style={{
-        padding: "8px 13px",
-        color: "var(--on-surface-variant)",
-        fontSize: 11.5,
-        lineHeight: 1.6,
-        verticalAlign: "top",
-        wordBreak: "break-word",
-        overflowWrap: "anywhere",
-        borderRight: "1px solid color-mix(in srgb, var(--outline-variant) 25%, transparent)",
-        borderBottom: "1px solid color-mix(in srgb, var(--outline-variant) 25%, transparent)",
-      }}
-      {...props}
-    >
-      {children}
-    </td>
-  ),
-  ul: ({ children }) => (
-    <ul style={{ margin: "5px 0", paddingLeft: 18, listStyle: "disc" }}>
-      {children}
-    </ul>
-  ),
-  ol: ({ children }) => (
-    <ol style={{ margin: "5px 0", paddingLeft: 20, listStyle: "decimal" }}>
-      {children}
-    </ol>
-  ),
-  li: ({ children }) => <li className="mb-1 pl-0.5 leading-[1.6] marker:text-on-surface-variant" style={{ overflowWrap: "anywhere" }}>{children}</li>,
-  h1: ({ children }) => <div style={{ fontSize: 16, fontWeight: 600, color: "var(--on-surface)", marginTop: 14, marginBottom: 6, borderBottom: "1px solid rgba(255,255,255,0.1)", paddingBottom: 4, wordBreak: "break-word", overflowWrap: "anywhere" }}>{children}</div>,
-  h2: ({ children }) => <div style={{ fontSize: 15, fontWeight: 600, color: "var(--on-surface)", marginTop: 14, marginBottom: 6, borderBottom: "1px solid rgba(255,255,255,0.1)", paddingBottom: 4, wordBreak: "break-word", overflowWrap: "anywhere" }}>{children}</div>,
-  h3: ({ children }) => <div style={{ fontSize: 14, fontWeight: 600, color: "var(--on-surface)", marginTop: 14, marginBottom: 6, wordBreak: "break-word", overflowWrap: "anywhere" }}>{children}</div>,
-  h4: ({ children }) => <div style={{ fontSize: 13, fontWeight: 600, color: "var(--on-surface)", marginTop: 14, marginBottom: 6, wordBreak: "break-word", overflowWrap: "anywhere" }}>{children}</div>,
-  strong: ({ children }) => <strong style={{ color: "var(--on-surface)", fontWeight: 700 }}>{children}</strong>,
-  code({ node, inline, className, children, ...props }: any) {
-    const match = /language-(\w+)/.exec(className || "");
-    const lang = match ? match[1] : "";
-    const code = String(children).replace(/\n$/, "");
-    
-    if (!inline && match) {
-      return <CollapsibleCodeBlock lang={lang} code={code} />;
-    }
-    
-    return (
-      <code
-        style={{
-          background: "color-mix(in srgb, var(--primary) 15%, transparent)",
-          color: "var(--primary)",
-          padding: "1px 5px",
-          borderRadius: 4,
-          fontFamily: "'JetBrains Mono', 'Fira Code', monospace",
-          fontSize: 11.5,
-          wordBreak: "break-word",
-          overflowWrap: "anywhere",
-        }}
-        {...props}
-      >
-        {children}
-      </code>
-    );
-  },
-};
-
-// ── Typing Indicator ──────────────────────────────────────────────────────────
-
-function TypingIndicator() {
-  return (
-    <div style={{ display: "flex", alignItems: "center", gap: 5, padding: "4px 0" }}>
-      {[0, 1, 2].map((i) => (
-        <div
-          key={i}
-          style={{
-            width: 6,
-            height: 6,
-            borderRadius: "50%",
-            background: "var(--primary)",
-            animation: `rh-typingBounce 1.3s ease-in-out ${i * 0.22}s infinite`,
-          }}
-        />
-      ))}
-    </div>
-  );
-}
+const blankAnswer = (id: string): ChatMessage => ({
+  id, role: "assistant", content: "", steps: [], isLoading: true, isStreaming: true, timestamp: new Date(),
+});
 
 const FAILED: Record<number, string> = {
   401: "Your session has ended. Sign in again, then ask your question.",
+  409: "RepoHawk is still answering your last question in this chat.",
   404: "This repository is no longer here. Open another one from the dashboard.",
 };
 
@@ -406,83 +91,82 @@ function describeStep(name: string, args: Record<string, string>): string {
   if (name === "search_text") return `Looked up “${args.text}”`;
   if (name === "read_file") return `Read ${args.path}`;
   if (name === "list_files") return `Listed ${args.folder || "the repository"}`;
-  if (name === "get_architecture") return "Checked the architecture";
+  if (name === "get_architecture") return args.component ? `Checked ${args.component} on the map` : "Checked the architecture";
   return name;
+}
+
+/** The step as something happening now: "Read x" becomes "Reading x". */
+function inProgress(step: string): string {
+  const now: Record<string, string> = {
+    Searched: "Searching", Looked: "Looking", Read: "Reading", Listed: "Listing", Checked: "Checking",
+  };
+  return step.replace(/^\w+/, (word) => now[word] ?? word);
 }
 
 function MessageBubble({
   message,
+  repoUrl,
   onHighlightNode,
   onRetry,
 }: {
   message: ChatMessage;
+  repoUrl?: string;
   onHighlightNode: (id: string) => void;
   onRetry?: () => void;
 }) {
-  const [isCopied, setIsCopied] = useState(false);
-
-  const handleCopy = useCallback(() => {
-    if (!message.content) return;
-    navigator.clipboard.writeText(message.content).then(() => {
-      setIsCopied(true);
-      setTimeout(() => setIsCopied(false), 1500);
-    }).catch(() => {
-      // Fallback for browsers without clipboard API
-      const el = document.createElement("textarea");
-      el.value = message.content;
-      document.body.appendChild(el);
-      el.select();
-      document.execCommand("copy");
-      document.body.removeChild(el);
-      setIsCopied(true);
-      setTimeout(() => setIsCopied(false), 1500);
-    });
-  }, [message.content]);
+  const { copied, copy } = useCopy(message.content);
+  const [showSources, setShowSources] = useState(false);
 
   if (message.role === "user") {
     return (
-      <p className="mb-5 ml-auto w-fit max-w-[88%] rounded-2xl rounded-br-md bg-surface-high px-3.5 py-2.5 text-[13.5px] leading-5 text-on-surface [overflow-wrap:anywhere]">
+      <p className="mb-6 ml-auto w-fit max-w-[88%] rounded-[20px] bg-surface-high px-4 py-2.5 text-[14.5px] leading-[1.55] whitespace-pre-wrap text-on-surface [overflow-wrap:anywhere]">
         {message.content}
       </p>
     );
   }
 
   const steps = message.steps ?? [];
+  const files = message.sourceFiles ?? [];
   const working = !!message.isLoading && !message.content;
+  const finished = !message.isLoading && !message.isStreaming && !message.isError && !message.isRateLimited && !!message.content;
 
   return (
-    <div className="mb-7 min-w-0 text-[13.5px]">
-      {steps.length > 0 && (
-        <details open={working || undefined} className="group mb-3">
-          <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 text-xs text-on-surface-variant hover:text-on-surface [&::-webkit-details-marker]:hidden">
-            <ChevronRight size={13} className="transition-transform group-open:rotate-90" />
-            {working ? "Looking through the code" : `Checked the code in ${steps.length} ${steps.length === 1 ? "step" : "steps"}`}
+    <div className="mb-9 min-w-0">
+      {(working || steps.length > 0) && (
+        <details className="group mb-3">
+          <summary className={`flex w-fit max-w-full list-none items-center gap-1 text-[13px] leading-5 text-on-surface-variant [&::-webkit-details-marker]:hidden ${steps.length ? "cursor-pointer hover:text-on-surface" : "pointer-events-none"}`}>
+            <span role={working ? "status" : undefined} className={`truncate ${working ? "rh-shimmer" : ""}`}>
+              {working
+                ? steps.length ? inProgress(steps[steps.length - 1]) : "Thinking"
+                : `Looked through the code in ${steps.length} ${steps.length === 1 ? "step" : "steps"}`}
+            </span>
+            {steps.length > 0 && <ChevronRight size={14} className="shrink-0 transition-transform group-open:rotate-90" />}
           </summary>
-          <div className="mt-3">
-            <StepList
-              steps={steps.map((text, i) => ({
-                text,
-                state: working && i === steps.length - 1 ? "now" : "done",
-              }))}
-            />
-          </div>
+          {steps.length > 0 && (
+            <div className="mt-3">
+              <StepList
+                steps={steps.map((text, i) => ({
+                  text,
+                  state: working && i === steps.length - 1 ? "now" : "done",
+                }))}
+              />
+            </div>
+          )}
         </details>
       )}
 
       {message.isRateLimited ? (
         <RateLimitNotice seconds={message.retryAfterSeconds || 30} />
-      ) : working ? (
-        steps.length === 0 && <TypingIndicator />
       ) : message.isError ? (
         <div role="alert" className="flex gap-3 rounded-xl border border-outline-variant bg-surface-low p-3.5">
           <AlertCircle size={16} className="mt-0.5 shrink-0 text-[#d98a00]" />
-          <div className="min-w-0 text-[13px] leading-5">
+          <div className="min-w-0 text-[13.5px] leading-5">
             <p className="text-on-surface">{message.content}</p>
             {onRetry && (
               <button
                 type="button"
                 onClick={onRetry}
-                className="mt-2.5 inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs font-medium text-on-surface hover:bg-surface-high"
+                className="mt-2.5 inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs font-medium text-on-surface hover:bg-surface-container-high"
               >
                 <RefreshCw size={12} /> Ask again
               </button>
@@ -490,44 +174,56 @@ function MessageBubble({
           </div>
         </div>
       ) : (
-        <div className="min-w-0 [overflow-wrap:break-word]">
-          <ReactMarkdown remarkPlugins={[remarkGfm]} components={MarkdownComponents}>
-            {message.content}
-          </ReactMarkdown>
-          {message.isStreaming && message.content && (
-            <span aria-hidden className="ml-0.5 inline-block h-[13px] w-[2px] animate-pulse rounded-full bg-on-surface align-[-2px]" />
-          )}
-        </div>
+        !working && <ChatAnswer text={message.content} files={files} repoUrl={repoUrl} />
       )}
 
-      {!message.isLoading && !message.isStreaming && !message.isError && !message.isRateLimited && message.content && (
-        <div className="mt-2 -ml-2 flex flex-wrap items-center gap-1">
-          <button
-            type="button"
-            onClick={handleCopy}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs text-on-surface-variant hover:bg-surface-high hover:text-on-surface"
-          >
-            {isCopied ? <Check size={13} /> : <Copy size={13} />}
-            {isCopied ? "Copied" : "Copy"}
+      {finished && (
+        <div className="mt-3 -ml-2 flex flex-wrap items-center gap-0.5 text-on-surface-variant">
+          <button type="button" onClick={copy} title={copied ? "Copied" : "Copy"} aria-label={copied ? "Copied" : "Copy the answer"} className={iconButton}>
+            {copied ? <Check size={15} /> : <Copy size={15} />}
           </button>
+          {onRetry && (
+            <button type="button" onClick={onRetry} title="Ask again" aria-label="Ask again" className={iconButton}>
+              <RefreshCw size={15} />
+            </button>
+          )}
           {message.highlightNodeId && (
             <button
               type="button"
               onClick={() => onHighlightNode(message.highlightNodeId!)}
-              className="inline-flex min-w-0 cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs text-on-surface-variant hover:bg-surface-high hover:text-on-surface"
+              title={`Show ${message.highlightNodeId === "." ? "the root" : message.highlightNodeId} on the map`}
+              aria-label="Show on the map"
+              className={iconButton}
             >
-              <Crosshair size={13} className="shrink-0" />
-              <span className="truncate">Show {message.highlightNodeId === "." ? "the root" : message.highlightNodeId} on the map</span>
+              <Crosshair size={15} />
+            </button>
+          )}
+          {files.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowSources(!showSources)}
+              aria-expanded={showSources}
+              className="ml-1 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-outline-variant px-3 text-[12.5px] hover:bg-surface-container-high hover:text-on-surface"
+            >
+              <FileCode2 size={13} />
+              {files.length} {files.length === 1 ? "source" : "sources"}
             </button>
           )}
         </div>
+      )}
+      {finished && showSources && (
+        <ul aria-label="Files this answer came from" className="mt-2 flex flex-wrap gap-1.5 text-[14px] text-on-surface">
+          {files.map((file) => (
+            <li key={file} className="max-w-full"><FileChip path={file} repoUrl={repoUrl} /></li>
+          ))}
+        </ul>
       )}
     </div>
   );
 }
 
 const iconButton =
-  "flex size-8 cursor-pointer items-center justify-center rounded-lg text-on-surface-variant hover:bg-surface-high hover:text-on-surface";
+  "flex size-8 cursor-pointer items-center justify-center rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface";
 
 // ── Main QA Chat Panel ────────────────────────────────────────────────────────
 
@@ -546,6 +242,7 @@ export default function QAChatPanel({
   const [input, setInput] = useState("");
   const [repoName, setRepoName] = useState<string | null>(null);
   const [repoOwner, setRepoOwner] = useState<string | null>(null);
+  const [repoUrl, setRepoUrl] = useState<string>();
   // Session ID is now server-issued. We start with the localStorage value
   // (if any) and replace it on the first SSE `session` event.
   const [sessionId, setSessionId] = useState<string | null>(() => {
@@ -576,12 +273,15 @@ export default function QAChatPanel({
 
   const [metricsOpen, setMetricsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  // Follows the answer down only while the reader is already at the bottom.
+  const atBottom = useRef(true);
+  const [scrolledUp, setScrolledUp] = useState(false);
+  const [isStopping, setIsStopping] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   // Incremented when we explicitly want to reload the current session's messages
   // (e.g. user clicked the same session again in history). Acts as a dependency
   // trigger without mangling sessionId.
-  const reloadCounter = useRef(0);
   const [reloadTick, setReloadTick] = useState(0);
   const autoResumedRepos = useRef<Set<string>>(new Set());
   // Tracks session IDs that were just issued by the server during an active
@@ -592,6 +292,10 @@ export default function QAChatPanel({
   // Prevents the loadHistory effect from showing a loading spinner or
   // auto-resuming the previous session on that single run.
   const explicitNewSessionRef = useRef(false);
+  const abortRef = useRef<AbortController | null>(null);
+  const stopRequested = useRef(false);
+  const sessionRef = useRef(sessionId);
+  useEffect(() => { sessionRef.current = sessionId; }, [sessionId]);
   const hasMessages = messages.length > 0;
 
   // Fetch repo metadata for the context chip above the input
@@ -603,6 +307,7 @@ export default function QAChatPanel({
         if (!cancelled && data) {
           setRepoName(data.name || null);
           setRepoOwner(data.owner || null);
+          setRepoUrl(data.github_url?.replace(/(\.git)?\/*$/, ""));
         }
       })
       .catch(() => {});
@@ -616,6 +321,122 @@ export default function QAChatPanel({
       window.localStorage.setItem(`repohawk:chat:session:${repoId}`, sessionId);
     } catch {}
   }, [sessionId, repoId]);
+
+  const patch = useCallback((id: string, change: (m: ChatMessage) => Partial<ChatMessage>) => {
+    setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, ...change(m) } : m)));
+  }, []);
+
+  // Dispatch canvas highlight event
+  const handleHighlightNode = useCallback((nodeId: string) => {
+    window.dispatchEvent(
+      new CustomEvent("repohawk-highlight-node", { detail: { nodeId } })
+    );
+  }, []);
+
+  const stopOnServer = useCallback((session: string) => {
+    fetch(`/api/chat/sessions/${repoId}/${session}/stop`, { method: "POST" }).catch(() => setIsStopping(false));
+  }, [repoId]);
+
+  /** Shows one connection's worth of an answer. True once the answer is complete. */
+  const readAnswer = useCallback(async (res: Response, id: string): Promise<boolean> => {
+    // The server always begins with everything written so far.
+    patch(id, () => ({ ...blankAnswer(id), accepted: true }));
+    const reader = res.body!.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let highlight = "";
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) return false;
+      buffer += decoder.decode(value, { stream: true });
+      const frames = buffer.split(/\r?\n\r?\n/);
+      buffer = frames.pop() || "";
+      for (const frame of frames) {
+        const line = frame.split("\n").find((l) => l.startsWith("data: "));
+        if (!line) continue; // keep-alive
+        const event = JSON.parse(line.slice(6));
+        if (event.type === "session") {
+          if (!sessionRef.current) {
+            streamingIssuedSessionId.current = event.session_id;
+            sessionRef.current = event.session_id;
+            setSessionId(event.session_id);
+          }
+          if (stopRequested.current) stopOnServer(event.session_id);
+        } else if (event.type === "token") {
+          patch(id, (m) => ({ content: m.content + event.delta, isLoading: false }));
+        } else if (event.type === "tool") {
+          const step = describeStep(event.name, event.args || {});
+          patch(id, (m) => ({ steps: [...(m.steps || []).filter((s) => s !== step), step] }));
+        } else if (event.type === "sources") {
+          highlight = event.highlight_node_id || "";
+          patch(id, () => ({ sourceFiles: event.files || [], highlightNodeId: highlight || undefined, codeRef: event.code_ref }));
+        } else if (event.type === "error") {
+          patch(id, (m) => ({ isError: true, content: m.content || event.message }));
+        } else if (event.type === "done") {
+          patch(id, () => ({ isLoading: false, isStreaming: false }));
+          if (highlight) setTimeout(() => handleHighlightNode(highlight), 200);
+          return true;
+        }
+      }
+    }
+  }, [patch, stopOnServer, handleHighlightNode]);
+
+  /** Follows an answer to its end, joining it again if the connection drops. */
+  const watch = useCallback(async (id: string, open: (signal: AbortSignal) => Promise<Response | null>) => {
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    stopRequested.current = false;
+    setIsStopping(false);
+    setIsLoading(true);
+    let reload = false;
+    try {
+      let res = await open(ctrl.signal);
+      for (let tries = 0; res; ) {
+        try {
+          if (await readAnswer(res, id)) return;
+        } catch (err) {
+          if (ctrl.signal.aborted) throw err;
+        }
+        res = null;
+        while (!res && tries < 6) {
+          await new Promise((resolve) => setTimeout(resolve, 1000 * ++tries));
+          if (ctrl.signal.aborted) return;
+          const again = await fetch(`/api/chat/sessions/${repoId}/${sessionRef.current}/stream`, { signal: ctrl.signal }).catch(() => null);
+          if (again?.ok) res = again;
+          else if (again?.status === 404) break; // it ended meanwhile, so it is in the saved chat
+        }
+        if (!res) {
+          patch(id, () => ({ isLoading: false, isStreaming: false, isError: true, content: LOST }));
+          reload = true;
+        }
+      }
+    } catch (err) {
+      if (ctrl.signal.aborted) return; // the panel closed; the server carries on
+      patch(id, () => ({
+        isLoading: false, isStreaming: false, isError: true,
+        content: err instanceof TypeError ? LOST : (err as Error).message,
+      }));
+    } finally {
+      if (abortRef.current === ctrl) {
+        abortRef.current = null;
+        streamingIssuedSessionId.current = null;
+        setIsLoading(false);
+        setIsStopping(false);
+        if (reload) setReloadTick((n) => n + 1);
+      }
+    }
+  }, [repoId, patch, readAnswer]);
+
+  /** Stops watching. The answer itself carries on. */
+  const detach = useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setIsLoading(false);
+    setIsStopping(false);
+  }, []);
+
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   // Load existing history on mount and when sessionId changes
   useEffect(() => {
@@ -668,7 +489,8 @@ export default function QAChatPanel({
           return;
         }
         const data = await r.json();
-        const msgs = (data.messages || []).map((m: any) => ({
+        const msgs: ChatMessage[] = (data.messages || []).map((m: any) => ({
+          accepted: true,
           id: m.created_at || crypto.randomUUID(),
           role: m.role as "user" | "assistant",
           content: m.content || "",
@@ -677,7 +499,21 @@ export default function QAChatPanel({
           codeRef: m.code_ref || undefined,
           timestamp: new Date(m.created_at || Date.now()),
         }));
-        if (!cancelled) setMessages(msgs);
+        if (cancelled) return;
+        const unanswered = msgs[msgs.length - 1]?.role === "user";
+        const answer = blankAnswer(crypto.randomUUID());
+        if (unanswered) {
+          msgs.push(data.answering ? answer : {
+            ...answer, accepted: true, isLoading: false, isStreaming: false, isError: true, content: "This question did not get an answer.",
+          });
+        }
+        setMessages(msgs);
+        if (unanswered && data.answering) {
+          watch(answer.id, async (signal) => {
+            const res = await fetch(`/api/chat/sessions/${repoId}/${sessionId}/stream`, { signal });
+            return res.ok ? res : new Response(""); // just ended: watch() reads it from the saved chat
+          });
+        }
       } catch (err) {
         console.warn("Failed to load chat history:", err);
       } finally {
@@ -687,12 +523,24 @@ export default function QAChatPanel({
     setIsLoadingHistory(true);
     loadHistory();
     return () => { cancelled = true; };
-  }, [repoId, sessionId, reloadTick]);
+  }, [repoId, sessionId, reloadTick, watch]);
 
-  // Smooth scroll to bottom on new messages
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (list && atBottom.current) list.scrollTop = list.scrollHeight;
+  }, [messages, pendingQuestion]);
+
+  const handleScroll = () => {
+    const list = listRef.current;
+    if (!list) return;
+    atBottom.current = list.scrollHeight - list.scrollTop - list.clientHeight < 48;
+    setScrolledUp(!atBottom.current);
+  };
+
+  const scrollToEnd = () => {
+    atBottom.current = true;
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
+  };
 
   // Start a new conversation: clear the session id and messages
   const startNewSession = useCallback(() => {
@@ -701,6 +549,7 @@ export default function QAChatPanel({
         window.localStorage.removeItem(`repohawk:chat:session:${repoId}`);
       } catch {}
     }
+    detach();
     // Reset the streaming-issued session tracker so future streams work correctly
     streamingIssuedSessionId.current = null;
     // Signal loadHistory to skip auto-resume and loading spinner on the next run
@@ -713,269 +562,74 @@ export default function QAChatPanel({
     // server data needed. This fixes the two-click bug where the loading
     // overlay hid the suggestions panel after the first click.
     setIsLoadingHistory(false);
-  }, [repoId]);
+  }, [repoId, detach]);
 
   // Auto-resize textarea as user types
   const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setInput(e.target.value);
     const el = e.target;
     el.style.height = "auto";
-    el.style.height = Math.min(el.scrollHeight, 110) + "px";
+    el.style.height = Math.min(el.scrollHeight, 168) + "px";
   };
 
-  // Dispatch canvas highlight event
-  const handleHighlightNode = useCallback((nodeId: string) => {
-    window.dispatchEvent(
-      new CustomEvent("repohawk-highlight-node", { detail: { nodeId } })
-    );
-  }, []);
-
-  // Auto-fire pending question from Properties panel "Ask AI" button
+  // Ask the question sent from the map or the Properties tab, once this chat is ready for it.
+  // The timer keeps React's development double mount from asking twice.
   useEffect(() => {
-    if (!pendingQuestion || isLoading) return;
-    sendMessage(pendingQuestion);
-    onPendingQuestionConsumed?.();
+    if (!pendingQuestion || isLoading || isLoadingHistory) return;
+    const timer = setTimeout(() => {
+      sendMessage(pendingQuestion);
+      onPendingQuestionConsumed?.();
+    }, 0);
+    return () => clearTimeout(timer);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingQuestion]);
+  }, [pendingQuestion, isLoading, isLoadingHistory]);
 
-  // Guess node ID from a file path for source pill clicks
-  // Send a message to the QA API (streaming version, commit 7).
-  // Reads SSE frames from /api/chat and incrementally appends tokens to the
-  // assistant bubble. Cancellable via AbortController.
-  const abortRef = useRef<AbortController | null>(null);
-  const sendMessage = useCallback(
-    async (query: string) => {
-      if (!query.trim() || isLoading) return;
+  const sendMessage = async (query: string, again = false) => {
+    const question = query.trim();
+    if (!question || isLoading || isLoadingHistory) return;
 
-      const userMsg: ChatMessage = {
-        id: crypto.randomUUID(),
-        role: "user",
-        content: query.trim(),
-        timestamp: new Date(),
-      };
-
-      const assistantId = crypto.randomUUID();
-      const loadingMsg: ChatMessage = {
-        id: assistantId,
-        role: "assistant",
-        content: "",
-        isLoading: true,
-        isStreaming: true,
-        timestamp: new Date(),
-      };
-
-      setMessages((prev) => [...prev, userMsg, loadingMsg]);
+    const id = crypto.randomUUID();
+    const userMsg: ChatMessage = { id: crypto.randomUUID(), role: "user", content: question, timestamp: new Date() };
+    const replaces = again && !!messages[messages.length - 1]?.accepted;
+    atBottom.current = true;
+    setMessages((prev) => [...(again ? prev.slice(0, -2) : prev), userMsg, blankAnswer(id)]);
+    if (!again) {
       setInput("");
-      if (textareaRef.current) {
-        textareaRef.current.style.height = "auto";
+      if (textareaRef.current) textareaRef.current.style.height = "auto";
+    }
+
+    await watch(id, async (signal) => {
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          repo_id: repoId,
+          session_id: sessionId,    // null = server will create one
+          query: question,
+          valid_node_ids: validNodeIds,
+          regenerate: replaces,
+        }),
+        signal,
+      });
+      if (res.status === 429) {
+        const body = await res.json().catch(() => ({}));
+        const seconds = Number(body.retryAfter) || 30;
+        setRateLimitCooldown(seconds);
+        sileo.warning({ title: "Too many questions at once", description: `You can ask again in ${seconds} seconds.` });
+        patch(id, () => ({ isLoading: false, isStreaming: false, isRateLimited: true, retryAfterSeconds: seconds, content: "" }));
+        return null;
       }
-      setIsLoading(true);
+      if (!res.ok) throw new Error(FAILED[res.status] ?? "RepoHawk could not answer this time. Ask again in a minute.");
+      return res;
+    });
+  };
 
-      // Cancel any in-flight request
-      abortRef.current?.abort();
-      const ctrl = new AbortController();
-      abortRef.current = ctrl;
-
-      // Collect sources/highlight as they arrive
-      let collectedHighlight = "";
-      let collectedCodeRef: any = undefined;
-      let collectedSourceFiles: string[] = [];
-
-      try {
-        const res = await fetch("/api/chat", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            repo_id: repoId,
-            session_id: sessionId,    // null = server will create one
-            query: query.trim(),
-            valid_node_ids: validNodeIds,
-          }),
-          signal: ctrl.signal,
-        });
-
-        if (res.status === 429) {
-          const errBody = await res.json().catch(() => ({}));
-          const retrySecs = Number(errBody.retryAfter) || 30;
-          setRateLimitCooldown(retrySecs);
-          sileo.warning({
-            title: "Too many questions at once",
-            description: `You can ask again in ${retrySecs} seconds.`,
-          });
-          setMessages((prev) =>
-            prev.map((m) =>
-              m.id === assistantId
-                ? {
-                    ...m,
-                    isLoading: false,
-                    isStreaming: false,
-                    isRateLimited: true,
-                    retryAfterSeconds: retrySecs,
-                    content:
-                      errBody.error ||
-                      `Rate limit reached. Please wait ${retrySecs}s for cooldown.`,
-                  }
-                : m
-            )
-          );
-          return;
-        }
-
-        if (!res.ok || !res.body) {
-          const errBody = await res.json().catch(() => ({}));
-          console.error("Chat failed:", res.status, errBody);
-          throw new Error(FAILED[res.status] ?? "RepoHawk could not answer this time. Ask again in a minute.");
-        }
-
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = "";
-        let done = false;
-
-        while (!done) {
-          const { value, done: streamDone } = await reader.read();
-          done = streamDone;
-          if (value) {
-            buffer += decoder.decode(value, { stream: true });
-
-            // SSE frames are separated by double newlines
-            const frames = buffer.split(/\r?\n\r?\n/);
-            buffer = frames.pop() || "";   // last partial frame stays in buffer
-
-            for (const frame of frames) {
-              // Each frame is "data: <json>" or just a keep-alive ping
-              const line = frame
-                .split("\n")
-                .find((l) => l.startsWith("data: "));
-              if (!line) continue;
-              const payload = line.slice(6).trim();
-              if (!payload) continue;
-              let event: any;
-              try {
-                event = JSON.parse(payload);
-              } catch {
-                continue;
-              }
-
-              if (event.type === "session" && event.session_id) {
-                // Server-issued session id; persist it.
-                // Mark it as streaming-issued so loadHistory skips overwriting
-                // the optimistic messages while the stream is still in flight.
-                if (!sessionId) {
-                  streamingIssuedSessionId.current = event.session_id;
-                  setSessionId(event.session_id);
-                }
-              } else if (event.type === "token" && event.delta) {
-                setMessages((prev) =>
-                  prev.map((m) =>
-                    m.id === assistantId
-                      ? {
-                          ...m,
-                          content: m.content + event.delta,
-                          isLoading: false,
-                          isStreaming: true,
-                        }
-                      : m
-                  )
-                );
-              } else if (event.type === "tool") {
-                const step = describeStep(event.name, event.args || {});
-                setMessages((prev) =>
-                  prev.map((m) =>
-                    m.id === assistantId ? { ...m, steps: [...(m.steps || []), step] } : m
-                  )
-                );
-              } else if (event.type === "sources") {
-                collectedHighlight = event.highlight_node_id || "";
-                collectedCodeRef = event.code_ref;
-                collectedSourceFiles = event.files || [];
-              } else if (event.type === "done") {
-                setMessages((prev) =>
-                  prev.map((m) =>
-                    m.id === assistantId
-                      ? {
-                          ...m,
-                          isLoading: false,
-                          isStreaming: false,
-                          sourceFiles: collectedSourceFiles,
-                          highlightNodeId: collectedHighlight || undefined,
-                          codeRef: collectedCodeRef,
-                        }
-                      : m
-                  )
-                );
-                if (collectedHighlight) {
-                  setTimeout(() => handleHighlightNode(collectedHighlight), 200);
-                }
-              } else if (event.type === "error") {
-                setMessages((prev) =>
-                  prev.map((m) =>
-                    m.id === assistantId
-                      ? {
-                          ...m,
-                          isLoading: false,
-                          isStreaming: false,
-                          isError: true,
-                          content:
-                            m.content ||
-                            event.message ||
-                            "Something went wrong during streaming.",
-                        }
-                      : m
-                  )
-                );
-              }
-            }
-          }
-        }
-      } catch (err: any) {
-        if (err?.name === "AbortError") {
-          // User pressed Stop — mark the bubble as stopped
-          setMessages((prev) =>
-            prev.map((m) =>
-              m.id === assistantId
-                ? {
-                    ...m,
-                    isLoading: false,
-                    isStreaming: false,
-                    isStopped: true,
-                    content:
-                      m.content + (m.content
-                        ? "\n\n---\n*You stopped this answer, so it may be incomplete.*"
-                        : "*You stopped this answer before it began.*"),
-                  }
-                : m
-            )
-          );
-          return;
-        }
-        const errorMsg: ChatMessage = {
-          id: assistantId,
-          role: "assistant",
-          content:
-            err instanceof TypeError
-              ? "RepoHawk could not be reached. Check your connection, then ask again."
-              : err.message,
-          isError: true,
-          timestamp: new Date(),
-        };
-        setMessages((prev) =>
-          prev.map((m) => (m.id === assistantId ? errorMsg : m))
-        );
-      } finally {
-        setIsLoading(false);
-        // Stream is done — clear the streaming-issued guard so subsequent
-        // history loads (e.g. clicking the session in history panel) work normally.
-        streamingIssuedSessionId.current = null;
-      }
-    },
-    [repoId, sessionId, isLoading, rateLimitCooldown, handleHighlightNode]
-  );
-
-  // Stop the in-flight request (commit 7)
-  const stopGeneration = useCallback(() => {
-    abortRef.current?.abort();
-  }, []);
+  // Ends the answer on the server. What was written so far is kept.
+  const stopGeneration = () => {
+    setIsStopping(true);
+    stopRequested.current = true; // a brand new chat has no id yet; it is stopped when that arrives
+    if (sessionRef.current) stopOnServer(sessionRef.current);
+  };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -988,9 +642,18 @@ export default function QAChatPanel({
     <>
       {/* Injected keyframe animations */}
       <style>{`
-        @keyframes rh-typingBounce {
-          0%, 60%, 100% { transform: translateY(0); opacity: 0.35; }
-          30% { transform: translateY(-6px); opacity: 1; }
+        .rh-shimmer {
+          color: transparent;
+          background: linear-gradient(90deg, var(--on-surface-variant) 35%, color-mix(in srgb, var(--on-surface-variant) 30%, transparent) 50%, var(--on-surface-variant) 65%) 0 0 / 300% 100%;
+          background-clip: text;
+          animation: rh-shimmer 1.8s linear infinite;
+        }
+        @keyframes rh-shimmer {
+          from { background-position: 100% 0; }
+          to { background-position: 0 0; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .rh-shimmer { animation: none; }
         }
         @keyframes rh-spin {
           to { transform: rotate(360deg); }
@@ -1056,7 +719,7 @@ export default function QAChatPanel({
                   <button
                     type="button"
                     onClick={() => sendMessage(s)}
-                    className="group flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-2 py-2.5 text-left text-[13px] text-on-surface hover:bg-surface-high"
+                    className="group flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-2 py-2.5 text-left text-[13px] text-on-surface hover:bg-surface-container-high"
                   >
                     {s}
                     <ArrowUp size={14} className="shrink-0 rotate-45 text-on-surface-variant opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />
@@ -1069,37 +732,61 @@ export default function QAChatPanel({
 
         {/* ── Messages list ─────────────────────────────────────── */}
         {hasMessages && (
-          <div
-            style={{
-              flex: 1,
-              minHeight: 0,
-              minWidth: 0,
-              overflowY: "auto",
-              overflowX: "hidden",
-              padding: "12px 16px 8px",
-              scrollbarWidth: "thin",
-              scrollbarColor: "var(--outline-variant) transparent",
-            }}
-          >
-            {messages.map((msg, i) => (
-              <MessageBubble
-                key={msg.id}
-                message={msg}
-                onHighlightNode={handleHighlightNode}
-                onRetry={
-                  i === messages.length - 1 && !isLoading && messages[i - 1]?.role === "user"
-                    ? () => sendMessage(messages[i - 1].content)
-                    : undefined
-                }
-              />
-            ))}
-            <div ref={messagesEndRef} style={{ height: 16, minHeight: 16 }} />
+          <div className="relative min-h-0 min-w-0 flex-1">
+            <div
+              ref={listRef}
+              onScroll={handleScroll}
+              className="h-full overflow-x-hidden overflow-y-auto px-5 pt-3 pb-4 [scrollbar-color:var(--outline-variant)_transparent] [scrollbar-width:thin]"
+            >
+              {messages.map((msg, i) => (
+                <MessageBubble
+                  key={msg.id}
+                  message={msg}
+                  repoUrl={repoUrl}
+                  onHighlightNode={handleHighlightNode}
+                  onRetry={
+                    i === messages.length - 1 && !isLoading && messages[i - 1]?.role === "user"
+                      ? () => sendMessage(messages[i - 1].content, true)
+                      : undefined
+                  }
+                />
+              ))}
+              {pendingQuestion && isLoading && (
+                <div className="mb-6 ml-auto w-fit max-w-[88%]">
+                  <p className="rounded-[20px] border border-dashed border-outline px-4 py-2.5 text-[14.5px] leading-[1.55] text-on-surface-variant [overflow-wrap:anywhere]">{pendingQuestion}</p>
+                  <p role="status" className="mt-1.5 text-right text-xs text-on-surface-variant">Asked next, after this answer</p>
+                </div>
+              )}
+            </div>
+            {scrolledUp && (
+              <button
+                type="button"
+                onClick={scrollToEnd}
+                title="Go to the latest message"
+                aria-label="Go to the latest message"
+                className="absolute bottom-3 left-1/2 flex size-9 -translate-x-1/2 cursor-pointer items-center justify-center rounded-full border border-outline-variant bg-surface text-on-surface shadow-md shadow-black/10 hover:bg-surface-container-high"
+              >
+                <ArrowDown size={16} />
+              </button>
+            )}
           </div>
         )}
 
         {/* ── Input area ────────────────────────────────────────── */}
         <div className="shrink-0 px-3 pt-1 pb-3">
           <div className="rounded-2xl border border-outline-variant bg-surface-lowest p-2 shadow-sm shadow-black/5 transition-colors focus-within:border-outline">
+            {repoOwner && repoName && (
+              <a
+                href={repoUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={`Open ${repoOwner}/${repoName} on GitHub`}
+                className="mb-1 flex w-fit max-w-full items-center gap-2 rounded-full border border-outline-variant py-1 pr-3 pl-1.5 text-[12.5px] leading-5 text-on-surface transition-colors hover:bg-surface-container-high"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden className="size-4.5 shrink-0" fill="currentColor"><path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" /></svg>
+                <span className="truncate">{repoOwner}/{repoName}</span>
+              </a>
+            )}
             <textarea
               ref={textareaRef}
               value={input}
@@ -1107,21 +794,21 @@ export default function QAChatPanel({
               onKeyDown={handleKeyDown}
               disabled={rateLimitCooldown > 0}
               aria-label="Your question"
-              placeholder={rateLimitCooldown > 0 ? `You can ask again in ${rateLimitCooldown} seconds` : "Ask how something works"}
+              placeholder={rateLimitCooldown > 0 ? `You can ask again in ${rateLimitCooldown} seconds` : "Ask a question about this repository"}
               rows={1}
-              className="block max-h-[110px] min-h-6 w-full resize-none overflow-y-auto bg-transparent px-2 pt-1.5 text-[13.5px] leading-5 text-on-surface outline-none! placeholder:text-on-surface-variant disabled:cursor-not-allowed"
+              className="block max-h-[168px] min-h-6 w-full resize-none overflow-y-auto bg-transparent px-2 pt-1.5 text-[14.5px] leading-[1.45] placeholder:overflow-hidden placeholder:text-ellipsis placeholder:whitespace-nowrap text-on-surface outline-none! placeholder:text-on-surface-variant disabled:cursor-not-allowed"
             />
             <div className="mt-1.5 flex items-center justify-between gap-2 pl-2">
               <span className="text-[11px] text-on-surface-variant">Shift + Enter for a new line</span>
               {isLoading ? (
-                <button type="button" onClick={stopGeneration} title="Stop" aria-label="Stop" className="flex size-8 cursor-pointer items-center justify-center rounded-full bg-on-surface text-surface">
-                  <Square size={11} fill="currentColor" />
+                <button type="button" onClick={stopGeneration} disabled={isStopping} title="Stop" aria-label={isStopping ? "Stopping" : "Stop"} className="flex size-8 cursor-pointer items-center justify-center rounded-full bg-on-surface text-surface disabled:cursor-default">
+                  {isStopping ? <Loader2 size={14} className="animate-spin" /> : <Square size={11} fill="currentColor" />}
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={() => sendMessage(input)}
-                  disabled={!input.trim() || rateLimitCooldown > 0}
+                  disabled={!input.trim() || rateLimitCooldown > 0 || isLoadingHistory}
                   title="Send"
                   aria-label="Send"
                   className="flex size-8 cursor-pointer items-center justify-center rounded-full bg-on-surface text-surface transition-colors disabled:cursor-default disabled:bg-on-surface/10 disabled:text-on-surface-variant"
@@ -1155,12 +842,13 @@ export default function QAChatPanel({
             try {
               window.localStorage.setItem(`repohawk:chat:session:${repoId}`, id);
             } catch {}
+            detach();
+            atBottom.current = true;
             if (id === sessionId) {
               // Same session clicked — bump reloadTick to force the useEffect to
               // re-fetch messages without mangling sessionId (avoids auto-resume race).
               setMessages([]);
-              reloadCounter.current += 1;
-              setReloadTick(reloadCounter.current);
+              setReloadTick((n) => n + 1);
             } else {
               setSessionId(id);
               setMessages([]);

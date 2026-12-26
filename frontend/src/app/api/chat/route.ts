@@ -48,28 +48,8 @@ export async function POST(req: Request) {
     );
   }
 
-  const stream = new ReadableStream({
-    async start(controller) {
-      const reader = upstream.body!.getReader();
-      const decoder = new TextDecoder();
-      const encoder = new TextEncoder();
-      try {
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          controller.enqueue(encoder.encode(decoder.decode(value, { stream: true })));
-        }
-        controller.close();
-      } catch (err) {
-        console.error("Proxy: stream error", err);
-        controller.error(err);
-      } finally {
-        try { reader.releaseLock(); } catch {}
-      }
-    },
-  });
-
-  return new Response(stream, {
+  // Passed straight through, so the server knows when the page has gone.
+  return new Response(upstream.body, {
     headers: {
       "Content-Type": "text/event-stream",
       "Cache-Control": "no-cache, no-transform",

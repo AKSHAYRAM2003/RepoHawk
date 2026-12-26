@@ -9,6 +9,11 @@ class Settings(BaseSettings):
     # OpenRouter (All LLM calls go through OpenRouter free tier)
     OPENROUTER_API_KEY: str = ""
     OPENROUTER_BASE_URL: str = "https://openrouter.ai/api/v1"
+    # For putting a model router in front of the chat models (any OpenAI-compatible URL above).
+    LLM_MAX_RETRIES: int = 3  # 1 when the router already retries, to avoid waiting twice
+    LLM_FALLBACK_MODELS: str = ""  # comma separated; empty keeps the built-in OpenRouter list
+    EMBED_BASE_URL: str = ""  # empty means the URL above; set it so search keeps its own provider
+    EMBED_API_KEY: str = ""
     
     # Per-agent model selection (swap via .env without code changes)
     # NOTE: gpt-oss-20b:free is broken (returns None content). Using nemotron-3-nano-30b-a3b:free

@@ -424,7 +424,7 @@ def call(monkeypatch, status="complete", work=None, **limits):
     for name, value in limits.items():
         monkeypatch.setattr(router, name, value)
     repo = SimpleNamespace(id=uuid.uuid4(), github_url="https://github.com/acme/shop", owner="acme", name="shop",
-                           analysis_status=status)
+                           has_results=status == "complete")
     user = SimpleNamespace(id=uuid.uuid4(), github_access_token=None)
     return asyncio.run(router.pack(router.PackRequest(budget=32_000), SimpleNamespace(state=SimpleNamespace()),
                                    repo.id, FakeDb(repo), user))

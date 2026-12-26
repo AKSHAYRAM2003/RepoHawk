@@ -171,12 +171,42 @@ def test_agent_reports_steps_sources_and_the_matching_diagram_box(monkeypatch):
     assert next(e for e in events if e["type"] == "log")["events"]
 
 
-def test_agent_blocks_unsafe_questions_before_calling_the_model(monkeypatch):
-    model = FakeModel([say("should not run")])
-    events = answer(model, monkeypatch, safe=False)
-    assert model.requests == []
-    assert "cannot answer" in next(e for e in events if e["type"] == "token")["delta"]
+@pytest.mark.parametrize("turn", [say("should not show"), call("search_code", '{"query": "login"}')])
+def test_agent_shows_and_runs_nothing_for_an_unsafe_question(monkeypatch, turn):
+    events = answer(FakeModel([turn]), monkeypatch, safe=False)
+    assert [e["delta"] for e in events if e["type"] == "token"] == [agent.REFUSAL]
+    assert not [e for e in events if e["type"] == "tool"]
+    assert next(e for e in events if e["type"] == "sources")["files"] == []
     assert events[-1]["type"] == "done"
+
+
+def test_the_safety_check_runs_alongside_the_first_model_call(monkeypatch):
+    async def collect():
+        asked = asyncio.Event()
+
+        class Model(FakeModel):
+            async def stream(self, messages, tools):
+                asked.set()
+                async for chunk in super().stream(messages, tools):
+                    yield chunk
+
+        async def guardrail(q):
+            # Only passes if the model is asked while this is still running.
+            await asyncio.wait_for(asked.wait(), 1)
+            return True
+
+        monkeypatch.setattr(agent, "run_input_guardrail", guardrail)
+        return [e async for e in agent.astream_agent_answer(
+            "How?", FakeIndex(), "s", NODES, model=Model([say("It works.")]))]
+
+    assert "It works." in [e.get("delta") for e in asyncio.run(collect())]
+
+
+def test_chat_answers_use_at_most_four_model_calls(monkeypatch):
+    model = FakeModel([call("search_code", '{"query": "login"}')])
+    answer(model, monkeypatch)
+    assert len(model.requests) == 4
+    assert model.requests[-1][1] == []  # the last one gets no tools, so it has to answer
 
 
 def test_agent_tells_the_model_that_tool_results_are_untrusted(monkeypatch):
@@ -311,3 +341,48 @@ def test_the_chat_route_gives_the_agent_the_diagrams_links(monkeypatch):
 
     asyncio.run(ask())
     assert given["edges"] == EDGES
+
+
+# ── Questions about a box on the map ─────────────────────────────────────────
+
+def ask_about(question, model, nodes=NODES):
+    async def collect():
+        return [e async for e in agent.astream_agent_answer(question, FakeIndex(), "s1", nodes, model=model)]
+
+    return asyncio.run(collect())
+
+
+def test_a_question_about_a_component_starts_from_its_map_entry(monkeypatch):
+    async def allowed(_question):
+        return True
+
+    monkeypatch.setattr(agent, "run_input_guardrail", allowed)
+    model = FakeModel([say("It signs people in.")])
+    events = ask_about("What does Auth do?", model)
+
+    sent = [m.content for m in model.requests[0][0]]
+    assert "backend/auth/login.py" in sent[-2] and sent[-1] == "What does Auth do?"
+    assert {"type": "tool", "name": "get_architecture", "args": {"component": "Auth"}} in events
+    assert next(e for e in events if e["type"] == "sources")["highlight_node_id"] == "backend/auth"
+
+
+def test_a_question_that_names_no_component_starts_empty(monkeypatch):
+    async def allowed(_question):
+        return True
+
+    monkeypatch.setattr(agent, "run_input_guardrail", allowed)
+    model = FakeModel([say("Here.")])
+    ask_about("How do authors log in?", model)
+    assert len(model.requests[0][0]) == 2
+
+
+def test_a_large_component_is_described_by_its_folders():
+    files = [f"src/ui/{n}.ts" for n in range(30)] + ["src/main.ts"]
+    nodes = [{"id": "src", "data": {"label": "App", "files": files}}]
+    out = repo_tools(FakeIndex(), nodes).execute("get_architecture", {"component": "App"}).text
+    assert "src/ui/ (30 files)" in out and "src/main.ts" in out
+
+
+def test_a_component_without_links_says_what_the_map_cannot_see():
+    out = run_tool("get_architecture", {"component": "Auth"}, FakeIndex()).text
+    assert "search the code" in out

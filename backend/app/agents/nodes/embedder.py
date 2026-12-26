@@ -104,22 +104,6 @@ def embedder_node(state: Dict[str, Any]) -> Dict[str, Any]:
         }
 
     try:
-        # ── Initialize ChromaDB collection ────────────────────────────────────
-        collection_name = f"repo_{repo_id.replace('-', '_')}"
-        client = get_chroma_client()
-
-        # Delete old collection if it exists (fresh re-analysis)
-        try:
-            client.delete_collection(name=collection_name)
-            logger.info(f"Embedder: Deleted old collection '{collection_name}'.")
-        except Exception:
-            pass
-
-        collection = client.create_collection(
-            name=collection_name,
-            metadata={"hnsw:space": "cosine"}
-        )
-
         # ── Generate embeddings in batches ────────────────────────────────────
         embeddings_client = get_embeddings()
         all_embeddings: List[List[float]] = []
@@ -159,6 +143,22 @@ def embedder_node(state: Dict[str, Any]) -> Dict[str, Any]:
                     failed_chunk_indices.add(i)
                     if i < len(metadatas):
                         metadatas[i]["embed_failed"] = True
+
+        # ── Initialize ChromaDB collection ────────────────────────────────────
+        collection_name = f"repo_{repo_id.replace('-', '_')}"
+        client = get_chroma_client()
+
+        # Replace the old collection only now, so search works until this point
+        try:
+            client.delete_collection(name=collection_name)
+            logger.info(f"Embedder: Deleted old collection '{collection_name}'.")
+        except Exception:
+            pass
+
+        collection = client.create_collection(
+            name=collection_name,
+            metadata={"hnsw:space": "cosine"}
+        )
 
         # ── Store in ChromaDB ─────────────────────────────────────────────────
         collection.add(

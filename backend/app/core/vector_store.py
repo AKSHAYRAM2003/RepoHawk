@@ -5,6 +5,7 @@ Supports dual backends:
 2. pgvector (PostgreSQL distributed) for horizontal production scale
 """
 
+import re
 import os
 import uuid
 import logging
@@ -196,3 +197,42 @@ def delete_collection(repo_id: str):
             client.delete_collection(name=sanitized_name)
         except Exception:
             pass
+
+
+_COMMON_WORDS = {"the", "and", "for", "how", "what", "where", "does", "this", "that", "with", "are", "you", "can", "about", "code", "file"}
+
+
+def _keyword_matches(collection, text: str, limit: int) -> dict:
+    """The chunks holding the most words of the question, in the shape Chroma returns."""
+    words = {w for w in re.findall(r"[a-z0-9_]{3,}", text.lower())} - _COMMON_WORDS
+    stored = collection.get(include=["documents", "metadatas"])
+    scored = []
+    for doc, meta in zip(stored["documents"], stored["metadatas"]):
+        haystack = f"{(meta or {}).get('path', '')}\n{doc}".lower()
+        hits = sum(word in haystack for word in words)
+        if hits:
+            scored.append((hits, doc, meta))
+    best = sorted(scored, key=lambda row: -row[0])[:limit]
+    return {"documents": [[doc for _, doc, _ in best]], "metadatas": [[meta for _, _, meta in best]],
+            "distances": [[0.0] * len(best)]}
+
+
+def query_collection(collection, text: str, n_results: int) -> dict:
+    """
+    Search by meaning with the model the repository was indexed with: its vectors are the only
+    ones that compare. When that model cannot be reached, match on words instead.
+    """
+    from app.core import embeddings
+
+    try:
+        stored = collection.peek(1)["embeddings"]
+        width = len(stored[0])
+        client = embeddings.LocalEmbeddings() if width == embeddings.LOCAL_DIM else embeddings.get_embeddings()
+        vector = client.embed_query(text)
+        if len(vector) == width:
+            return collection.query(query_embeddings=[vector], n_results=n_results,
+                                    include=["documents", "metadatas", "distances"])
+        logger.warning(f"Search model gave {len(vector)} numbers for a {width} wide index; using keywords")
+    except Exception as error:
+        logger.warning(f"Search by meaning failed ({error!s:.150}); using keywords")
+    return _keyword_matches(collection, text, n_results)

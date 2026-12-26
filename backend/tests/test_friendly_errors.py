@@ -35,16 +35,6 @@ def test_a_failure_wrapped_in_another_is_still_recognised():
     assert friendly_error(outer) == friendly_error(ProviderError(402))
 
 
-class Embedder:
-    def __init__(self, broken):
-        self.broken = broken
-
-    async def embed_query_async(self, text):
-        if self.broken:
-            raise ProviderError(402)
-        return [0.1]
-
-
 class Collection:
     def count(self):
         return 1
@@ -75,7 +65,12 @@ def test_the_chat_stream_never_carries_the_provider_error(monkeypatch, fails_at)
 
     monkeypatch.setattr(guardrail, "run_input_guardrail", safe)
     monkeypatch.setattr(qa_agent, "rewrite_query", same)
-    monkeypatch.setattr(qa_agent, "get_embeddings", lambda: Embedder(fails_at == "embedding"))
+    def search(collection, question, n_results):
+        if fails_at == "embedding":
+            raise ProviderError(402)
+        return collection.query()
+
+    monkeypatch.setattr(qa_agent, "query_collection", search)
     monkeypatch.setattr(qa_agent, "get_chroma_client", lambda: Collection())
     monkeypatch.setattr(llm, "get_chat_llm", lambda *a, **k: Model())
     monkeypatch.setattr(llm, "invoke_with_fallback", fails)

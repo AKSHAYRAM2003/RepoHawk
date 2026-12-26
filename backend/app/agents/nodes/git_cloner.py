@@ -12,9 +12,11 @@ import os
 import re
 import shutil
 import tempfile
+import threading
+from collections import defaultdict
 from typing import Dict, Any, Optional
 
-from git import Repo, GitCommandError
+from git import GitCommandError, GitError, Repo
 
 from app.agents.state import AnalysisState
 
@@ -62,6 +64,25 @@ def cleanup_clone(repo_id: str) -> None:
         shutil.rmtree(clone_path, ignore_errors=True)
 
 
+_clone_locks = defaultdict(threading.Lock)
+
+
+def _update_clone(clone_path: str, url: str) -> bool:
+    """Bring an earlier copy up to date. False means it has to be cloned from the start."""
+    if not os.path.isdir(os.path.join(clone_path, ".git")):
+        return False
+    try:
+        git = Repo(clone_path).git
+        git.fetch("--depth=1", "--no-tags", url, "HEAD", env={"GIT_TERMINAL_PROMPT": "0"})
+        git.reset("--hard", "FETCH_HEAD")
+        git.clean("-ffdx")
+        return True
+    except (GitError, OSError, ValueError) as e:
+        # Only the kind of error: git's own message can hold the user's token.
+        logger.warning(f"Could not update the earlier copy ({type(e).__name__}); cloning again")
+        return False
+
+
 def git_cloner_node(state: Dict[str, Any]) -> Dict[str, Any]:
     """
     LangGraph node: Clones a GitHub repository.
@@ -96,9 +117,6 @@ def git_cloner_node(state: Dict[str, Any]) -> Dict[str, Any]:
 
     clone_path = get_clone_path(repo_id)
 
-    # Clean up any previous clone for this repo
-    cleanup_clone(repo_id)
-
     # Ensure base directory exists
     os.makedirs(CLONE_BASE_DIR, exist_ok=True)
 
@@ -121,20 +139,24 @@ def git_cloner_node(state: Dict[str, Any]) -> Dict[str, Any]:
                 1,
             )
 
-        Repo.clone_from(
-            clone_url,
-            clone_path,
-            depth=1,
-            single_branch=True,
-            multi_options=[
-                "--no-tags",
-                "--shallow-submodules",
-            ],
-            env={
-                "GIT_TERMINAL_PROMPT": "0",
-                "GIT_HTTP_MAX_REQUEST_BUFFER": "100M",
-            },
-        )
+        # A stopped run can still be writing here, so runs of one repository take turns.
+        with _clone_locks[clone_path]:
+            if not _update_clone(clone_path, clone_url):
+                cleanup_clone(repo_id)
+                Repo.clone_from(
+                    clone_url,
+                    clone_path,
+                    depth=1,
+                    single_branch=True,
+                    multi_options=[
+                        "--no-tags",
+                        "--shallow-submodules",
+                    ],
+                    env={
+                        "GIT_TERMINAL_PROMPT": "0",
+                        "GIT_HTTP_MAX_REQUEST_BUFFER": "100M",
+                    },
+                )
 
         # git stores the URL it was given as the remote; strip the credential
         # back out so the token is not left sitting in the clone's config.

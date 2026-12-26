@@ -20,7 +20,7 @@ export default function StepList({ steps }: { steps: WorkStep[] }) {
   return (
     <ol>
       {steps.map((step, i) => (
-        <li key={step.text} className="relative flex gap-3 pb-4 last:pb-0">
+        <li key={i} className="relative flex gap-3 pb-4 last:pb-0">
           {i < steps.length - 1 && (
             <span
               aria-hidden="true"

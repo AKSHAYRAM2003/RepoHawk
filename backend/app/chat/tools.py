@@ -18,6 +18,9 @@ MAX_LINES = 200
 MAX_READ_BYTES = 5_000_000  # only MAX_LINES of it are returned
 MAX_LISTED = 200
 MAX_MATCHES = 40
+MAX_LISTED_FILES = 30
+NO_LINKS = ("(none found) The map sees imports only. Before saying it stands alone, search the code for other "
+            "ways it may connect, such as starting a program, a network call or a message.")
 
 
 class SearchArgs(BaseModel):
@@ -201,11 +204,13 @@ def repo_tools(index: RepoIndex, nodes: List[dict], edges: Sequence[dict] = ()) 
             return ToolOutput(f"No component has that name. Components: {', '.join(labels.values())}")
         if node:
             files = node["data"].get("files", [])
+            # Too many to name: show how they are spread over the folders.
+            listed = files if len(files) <= 10 else _top_level(files, os.path.commonpath(files))
             own = [e for e in edges if node["id"] in (e["source"], e["target"])]
             shown = 6 if len(own) <= 4 else 2  # keeps a busy component within the output limit
             links = [line for e in own for line in behind(e, shown)]
             lines = [f"{node['id']}: {labels[node['id']]} — {node['data'].get('description', '')}",
-                     "Links:", *(links or ["(none)"]), f"Files ({len(files)}):", *files[:10]]
+                     "Links:", *(links or [NO_LINKS]), f"Files ({len(files)}):", *listed[:MAX_LISTED_FILES]]
         else:
             lines = [f"{n['id']}: {labels[n['id']]} — {n['data'].get('description', '')}"
                      f" | {len(n['data'].get('files', []))} files" for n in nodes]

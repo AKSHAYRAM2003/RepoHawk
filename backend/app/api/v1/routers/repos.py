@@ -1,12 +1,12 @@
-from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Request
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from app.core.database import get_db, async_session_maker
 from app.models.repo import Repo
 from app.models.diagram import Diagram
 from app.models.user import User
-from app.services.analysis import run_repo_analysis
+from app.services.analysis import start_analysis
 from app.core.progress import progress_manager, task_manager
 from app.core.dependencies import get_current_user
 from sse_starlette.sse import EventSourceResponse
@@ -30,11 +30,23 @@ class RepoResponse(BaseModel):
     owner: Optional[str] = None
     name: Optional[str] = None
     analysis_status: str
+    has_results: bool = False
+    analysis_started_at: Optional[datetime] = None
     created_at: Optional[datetime] = None
     logs: Optional[list] = None
 
+    @field_validator("name")
+    @classmethod
+    def without_dot_git(cls, name):
+        return name and name.removesuffix(".git")
+
     class Config:
         from_attributes = True
+
+def split_github_url(url: str) -> tuple:
+    """(owner, name), however the link was copied."""
+    parts = url.rstrip("/").split("/")
+    return parts[-2] if len(parts) > 1 else "unknown", parts[-1].removesuffix(".git")
 
 class DiagramResponse(BaseModel):
     id: uuid.UUID
@@ -50,7 +62,6 @@ class DiagramResponse(BaseModel):
 async def analyze_repo(
     request: Request,
     payload: AnalyzeRepoRequest,
-    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -93,9 +104,7 @@ async def analyze_repo(
     request.state.user_id = str(current_user.id)
     await repo_analysis_limiter(request)
 
-    parts = payload.github_url.rstrip("/").split("/")
-    repo_name = parts[-1]
-    repo_owner = parts[-2] if len(parts) > 1 else "unknown"
+    repo_owner, repo_name = split_github_url(payload.github_url)
 
     new_repo = Repo(
         github_url=payload.github_url,
@@ -116,9 +125,9 @@ async def analyze_repo(
             logger.info(f"Dispatched repo {new_repo.id} to Celery worker (Task ID: {task.id})")
         except Exception as err:
             logger.warning(f"Celery dispatch failed ({err}), falling back to in-process background worker")
-            background_tasks.add_task(run_repo_analysis, new_repo.id, async_session_maker)
+            start_analysis(new_repo.id, async_session_maker)
     else:
-        background_tasks.add_task(run_repo_analysis, new_repo.id, async_session_maker)
+        start_analysis(new_repo.id, async_session_maker)
 
     return new_repo
 
@@ -246,7 +255,6 @@ async def stop_repo_analysis(
 async def retry_repo_analysis(
     repo_id: uuid.UUID,
     request: Request,
-    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -258,44 +266,29 @@ async def retry_repo_analysis(
     if not repo:
         raise HTTPException(status_code=404, detail="Repo not found")
 
+    running = task_manager.active_tasks.get(str(repo_id))
+    if running and not running.cancelling():
+        return repo  # already on its way; a second run would only compete with it
+
     # A retry runs the same clone/parse/embed/LLM pipeline as a fresh analysis.
     # The credit check on /analyze counts Repo rows, and a retry creates none,
     # so without this an unlimited number of full analyses could be triggered.
     request.state.user_id = str(current_user.id)
     await repo_analysis_limiter(request)
         
-    # Cancel any active running task for this repo first
-    task_manager.cancel_task(str(repo_id))
+    if running:  # stopped a moment ago and still saving that; let it finish first
+        await asyncio.wait({running}, timeout=10)
+        await db.refresh(repo)
 
-    # ── Pre-retry cleanup: remove stale artifacts so the pipeline starts clean ──
-    # 1. Remove previous git clone (if still present)
-    try:
-        from app.agents.nodes.git_cloner import cleanup_clone
-        cleanup_clone(str(repo_id))
-    except Exception:
-        pass
-
-    # 2. Drop stale ChromaDB collection (embedder will recreate it)
-    try:
-        from app.core.vector_store import get_chroma_client
-        collection_name = f"repo_{str(repo_id).replace('-', '_')}"
-        client = get_chroma_client()
-        client.delete_collection(name=collection_name)
-    except Exception:
-        pass
-
-    # Reset state
+    # The last diagram, search index and copy of the code stay in place: they are
+    # still useful while this runs, and the copy makes the download quick.
     repo.analysis_status = "queued"
+    repo.analysis_started_at = datetime.utcnow()
     repo.logs = []
-    
-    # Remove previous diagram
-    from sqlalchemy import delete
-    await db.execute(delete(Diagram).where(Diagram.repo_id == repo_id))
-    
     await db.commit()
     await db.refresh(repo)
 
-    background_tasks.add_task(run_repo_analysis, repo.id, async_session_maker)
+    start_analysis(repo.id, async_session_maker)
     return repo
 
 
@@ -362,7 +355,7 @@ async def get_repo_files(
     if not repo:
         raise HTTPException(status_code=404, detail="Repo not found")
 
-    if repo.analysis_status != "complete":
+    if not repo.has_results:
         return {"files": [], "total": 0, "status": repo.analysis_status}
 
     try:
@@ -497,7 +490,7 @@ async def get_repo_dependencies(
     if not repo:
         raise HTTPException(status_code=404, detail="Repo not found")
 
-    if repo.analysis_status != "complete":
+    if not repo.has_results:
         return {"manifests": [], "status": repo.analysis_status}
 
     # ── Helper: fetch a manifest file's raw text ───────────────────────────
@@ -703,7 +696,7 @@ async def generate_readme(
     if not repo:
         raise HTTPException(status_code=404, detail="Repo not found")
 
-    if repo.analysis_status != "complete":
+    if not repo.has_results:
         raise HTTPException(status_code=400, detail="Repository analysis is not complete yet.")
 
     # ── Collect architecture context ───────────────────────────────────────────
@@ -854,25 +847,17 @@ async def search_repository(
     if not repo:
         raise HTTPException(status_code=404, detail="Repo not found")
 
-    if repo.analysis_status != "complete":
+    if not repo.has_results:
         raise HTTPException(status_code=400, detail="Repository analysis is not complete yet.")
 
     try:
-        from app.core.vector_store import get_chroma_client
-        from app.core.embeddings import get_embeddings
+        from app.core.vector_store import get_chroma_client, query_collection
 
         collection_name = f"repo_{str(repo_id).replace('-', '_')}"
         client = get_chroma_client()
         collection = client.get_collection(name=collection_name)
 
-        embeddings_model = get_embeddings()
-        query_vector = embeddings_model.embed_query(q)
-
-        results = collection.query(
-            query_embeddings=[query_vector],
-            n_results=8,
-            include=["documents", "metadatas", "distances"]
-        )
+        results = query_collection(collection, q, 8)
 
         formatted = []
         if results and "documents" in results and results["documents"]:

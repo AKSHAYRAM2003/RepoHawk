@@ -30,6 +30,7 @@ import scss from 'react-syntax-highlighter/dist/esm/languages/hljs/scss';
 import sql  from 'react-syntax-highlighter/dist/esm/languages/hljs/sql';
 import dockerfile from 'react-syntax-highlighter/dist/esm/languages/hljs/dockerfile';
 import xml  from 'react-syntax-highlighter/dist/esm/languages/hljs/xml';
+import { ANALYSIS_ENDED } from "@/hooks/useNotifications";
 
 SyntaxHighlighter.registerLanguage('typescript', ts);
 SyntaxHighlighter.registerLanguage('javascript', js);
@@ -358,7 +359,7 @@ export default function SourceFilesPage({ params }: { params: Promise<{ id: stri
   const { id } = React.use(params);
 
   const [files, setFiles] = useState<FileInfo[]>([]);
-  const [apiStatus, setApiStatus] = useState<'loading' | 'ready' | 'error' | 'incomplete'>('loading');
+  const [apiStatus, setApiStatus] = useState<'loading' | 'ready' | 'error' | 'incomplete' | 'running'>('loading');
   const [total, setTotal] = useState(0);
 
   const [search, setSearch]       = useState('');
@@ -402,7 +403,7 @@ export default function SourceFilesPage({ params }: { params: Promise<{ id: stri
 
   // Load file list
   useEffect(() => {
-    fetch(`/api/repos/${id}/files`)
+    const load = () => fetch(`/api/repos/${id}/files`)
       .then(r => r.json())
       .then(d => {
         if (d.status === 'complete') {
@@ -410,10 +411,13 @@ export default function SourceFilesPage({ params }: { params: Promise<{ id: stri
           setTotal(d.total ?? 0);
           setApiStatus('ready');
         } else {
-          setApiStatus('incomplete');
+          setApiStatus(d.status === 'running' || d.status === 'queued' ? 'running' : 'incomplete');
         }
       })
       .catch(() => setApiStatus('error'));
+    load();
+    window.addEventListener(ANALYSIS_ENDED, load);
+    return () => window.removeEventListener(ANALYSIS_ENDED, load);
   }, [id]);
 
   // Notify PropertiesPanel of the active file
@@ -530,10 +534,10 @@ export default function SourceFilesPage({ params }: { params: Promise<{ id: stri
   if (apiStatus === 'error') return (
     <div style={{ display:'flex', alignItems:'center', justifyContent:'center', height:'100%', color:'#f87171', fontSize:13 }}>Failed to load files.</div>
   );
-  if (apiStatus === 'incomplete') return (
+  if (apiStatus === 'incomplete' || apiStatus === 'running') return (
     <div style={{ display:'flex', alignItems:'center', justifyContent:'center', height:'100%', flexDirection:'column', gap:10 }}>
       <span style={{ fontSize:32 }}>⏳</span>
-      <span style={{ color:'var(--on-surface-variant)', fontSize:13 }}>Run analysis first to index source files.</span>
+      <span style={{ color:'var(--on-surface-variant)', fontSize:13 }}>{apiStatus === 'running' ? 'The analysis is still running. Files will appear here when it finishes.' : 'Run analysis first to index source files.'}</span>
     </div>
   );
 

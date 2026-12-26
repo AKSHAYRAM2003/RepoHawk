@@ -143,17 +143,18 @@ function NodeProperties({ node, onAskAI }: { node: SelectedNode; onAskAI: (quest
         )}
       </div>
 
-      <Section title="Ask about it">
-        <ul className="-mx-2">
+      <Section title="Ask the QA Agent">
+        <ul className="space-y-2">
           {questions.map((q) => (
             <li key={q}>
               <button
                 type="button"
                 onClick={() => onAskAI(q)}
-                className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-2 py-2 text-left text-on-surface hover:bg-surface-high"
+                className="group flex w-full cursor-pointer items-center gap-2.5 rounded-xl border border-primary/25 bg-primary/8 px-3 py-2.5 text-left font-medium text-on-surface transition-colors hover:border-primary/50 hover:bg-primary/15"
               >
-                {q}
-                <MessageSquare size={14} className="shrink-0 text-on-surface-variant" />
+                <MessageSquare size={15} aria-hidden className="shrink-0 text-primary" />
+                <span className="min-w-0 flex-1">{q}</span>
+                <ArrowRight size={14} aria-hidden className="shrink-0 text-primary transition-transform motion-safe:group-hover:translate-x-0.5" />
               </button>
             </li>
           ))}
@@ -211,9 +212,13 @@ function NodeProperties({ node, onAskAI }: { node: SelectedNode; onAskAI: (quest
   );
 }
 
+// The tab each repository was left on, so coming back from another menu returns to the same chat.
+const lastTab: Record<string, "properties" | "qa"> = {};
+
 export default function PropertiesPanel({ repoId, validNodeIds = [] }: PropertiesPanelProps) {
   const [isCollapsed, setIsCollapsed] = useState(false);
-  const [activeTab, setActiveTab] = useState<"properties" | "qa">("properties");
+  const [activeTab, setActiveTab] = useState<"properties" | "qa">(() => lastTab[repoId] ?? "properties");
+  useEffect(() => { lastTab[repoId] = activeTab; }, [repoId, activeTab]);
   const [width, setWidth] = useState(DEFAULT_WIDTH);
   const [selectedNode, setSelectedNode] = useState<SelectedNode | null>(null);
   const [pendingAiQuestion, setPendingAiQuestion] = useState<string | null>(null);
