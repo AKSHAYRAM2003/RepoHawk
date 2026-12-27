@@ -1,36 +1,41 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React from "react";
 import { motion } from "framer-motion";
 import { RefreshCw, AlertTriangle, Terminal, ShieldAlert, Square } from "lucide-react";
 import { useRepoAnalysis } from "@/hooks/useRepoAnalysis";
 import { useDiagram } from "@/hooks/useDiagram";
-import AnalysisProgress, { ANALYSIS_STEPS } from "@/components/dashboard/AnalysisProgress";
+import AnalysisProgress, { stepNow } from "@/components/dashboard/AnalysisProgress";
 import DiagramCanvas from "@/components/diagram/DiagramCanvas";
+import MapSketch from "@/components/diagram/MapSketch";
 import Link from "next/link";
 import AnalysisCreditsBadge from "@/components/dashboard/AnalysisCreditsBadge";
 
+/** The pointer draws a map while the real one is on its way. */
+function MapLoading() {
+  return (
+    <div className="w-full h-full flex flex-col bg-surface">
+      <div className="relative z-40 flex items-center justify-between h-16 px-5 border-b border-outline-variant bg-surface shrink-0">
+        <div>
+          <div className="h-4 w-40 bg-surface-highest rounded motion-safe:animate-pulse" />
+          <div className="h-3 w-24 bg-surface-highest rounded mt-1.5 motion-safe:animate-pulse" />
+        </div>
+        <AnalysisCreditsBadge />
+      </div>
+      <div role="status" className="flex flex-1 flex-col items-center justify-center gap-8 px-6">
+        <MapSketch step="draw" className="max-h-[64dvh] w-full max-w-6xl" />
+        <p className="shine text-sm font-medium">Drawing your architecture</p>
+      </div>
+    </div>
+  );
+}
+
 export default function ArchitectureCanvasPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = React.use(params);
-  const { repo, status, logs, currentStep, error, isNotFound, refetch, stopAnalysis, retryAnalysis } = useRepoAnalysis(id);
+  const { repo, status, logs, error, isNotFound, stopAnalysis, retryAnalysis } = useRepoAnalysis(id);
   const { diagram } = useDiagram(id, status);
-  const [activeStepIndex, setActiveStepIndex] = useState(0);
   const diagramNodes = diagram?.reactflow_json?.nodes ?? [];
   const diagramEdges = diagram?.reactflow_json?.edges ?? [];
-
-  const steps = ANALYSIS_STEPS;
-
-  useEffect(() => {
-    // A step reports when it ends, so the one being worked on is the next. Only the clone says it began.
-    const found = steps.findIndex(s => s.id === currentStep);
-    const last = logs[logs.length - 1];
-    const idx = found !== -1 && last?.step === currentStep && !last.log.startsWith("🚀") ? found + 1 : found;
-    if (idx !== -1 && idx !== activeStepIndex) {
-      setActiveStepIndex(idx);
-    } else if (status === "complete" && activeStepIndex !== steps.length) {
-      setActiveStepIndex(steps.length);
-    }
-  }, [currentStep, logs, status, activeStepIndex, steps.length, steps]);
 
   // ── Not Found ────────────────────────────────────────────────────────────────
   if (isNotFound) {
@@ -58,14 +63,7 @@ export default function ArchitectureCanvasPage({ params }: { params: Promise<{ i
   }
 
   // ── Loading ──────────────────────────────────────────────────────────────────
-  if (status === "loading") {
-    return (
-      <div className="w-full h-full flex flex-col items-center justify-center bg-surface">
-        <RefreshCw className="w-8 h-8 animate-spin text-primary-color" />
-        <p className="mt-4 text-sm text-on-surface-variant font-medium">Loading workspace data...</p>
-      </div>
-    );
-  }
+  if (status === "loading") return <MapLoading />;
 
   // ── Failed ───────────────────────────────────────────────────────────────────
   // ── Failed ───────────────────────────────────────────────────────────────────
@@ -150,14 +148,12 @@ export default function ArchitectureCanvasPage({ params }: { params: Promise<{ i
   }
 
   // ── Running / Queued ─────────────────────────────────────────────────────────
-  const working = status === "running" || status === "queued";
-
-  if (working && !repo?.has_results) {
+  if (status === "running" || status === "queued") {
     return (
       <AnalysisProgress
         repoId={id}
         repoName={repo?.name ?? "this repository"}
-        step={activeStepIndex}
+        step={stepNow(logs)}
         logs={logs}
         startedAt={repo?.analysis_started_at}
         onStop={stopAnalysis}
@@ -165,28 +161,8 @@ export default function ArchitectureCanvasPage({ params }: { params: Promise<{ i
     );
   }
 
-  // ── Diagram loading skeleton ──────────────────────────────────────────────────
-  if (!diagram) {
-    return (
-      <div className="w-full h-full flex flex-col bg-surface">
-        <div className="relative z-40 flex items-center justify-between h-16 px-5 border-b border-outline-variant bg-surface shrink-0">
-          <div className="flex items-center gap-3">
-            <div>
-              <div className="h-4 w-40 bg-surface-highest rounded animate-pulse" />
-              <div className="h-3 w-24 bg-surface-highest rounded mt-1.5 animate-pulse" />
-            </div>
-          </div>
-          <AnalysisCreditsBadge />
-        </div>
-        <div className="flex-1 flex items-center justify-center bg-surface">
-          <div className="flex flex-col items-center gap-4">
-            <div className="w-12 h-12 border-2 rounded-full animate-spin" style={{ borderColor: "color-mix(in srgb, var(--primary) 30%, transparent)", borderTopColor: "var(--primary)" }} />
-            <p className="text-sm text-on-surface-variant font-medium">Loading architecture diagram...</p>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  // ── Diagram on its way ───────────────────────────────────────────────────────
+  if (!diagram) return <MapLoading />;
 
   // ── Complete — Render diagram ─────────────────────────────────────────────────
   return (
@@ -209,13 +185,11 @@ export default function ArchitectureCanvasPage({ params }: { params: Promise<{ i
               {repo?.name || "Architecture"}
             </h2>
             <p role="status" className="line-clamp-2 text-[13px] leading-tight text-on-surface-variant">
-              {working
-                ? `Updating: ${steps[activeStepIndex]?.label ?? "Finishing"}`
-                : status === "failed"
-                  ? wasStopped
-                    ? "You stopped the update. This is the earlier diagram."
-                    : `The last update did not finish, so this is the earlier diagram. ${friendlyError}`
-                  : `${diagramNodes.length} components, ${diagramEdges.length} connections`}
+              {status === "failed"
+                ? wasStopped
+                  ? "You stopped the update. This is the earlier diagram."
+                  : `The last update did not finish, so this is the earlier diagram. ${friendlyError}`
+                : `${diagramNodes.length} components, ${diagramEdges.length} connections`}
             </p>
           </motion.div>
         </div>
@@ -228,11 +202,11 @@ export default function ArchitectureCanvasPage({ params }: { params: Promise<{ i
           <AnalysisCreditsBadge />
           <button
             type="button"
-            onClick={working ? stopAnalysis : retryAnalysis}
+            onClick={retryAnalysis}
             className="text-xs text-on-surface-variant hover:text-on-surface transition-colors flex items-center gap-1.5 whitespace-nowrap px-3 py-1.5 rounded-xl border border-outline-variant hover-surface cursor-pointer"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${working ? "animate-spin" : ""}`} />
-            <span className="max-sm:sr-only">{working ? "Stop update" : "Analyze again"}</span>
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span className="max-sm:sr-only">Analyze again</span>
           </button>
           <Link
             href={`/repo/${id}/logs`}

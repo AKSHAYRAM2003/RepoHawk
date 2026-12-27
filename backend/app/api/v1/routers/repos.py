@@ -799,11 +799,10 @@ Generate the full README.md now:"""
     # ── Stream the LLM response ────────────────────────────────────────────────
     async def event_generator():
         try:
-            from app.core.llm import get_llm
-            from app.core.config import settings
+            from app.core.llm import get_readme_llm
             from langchain_core.messages import SystemMessage, HumanMessage
 
-            llm = get_llm(model=settings.MODEL_CHAT, temperature=0.3, timeout=120.0)
+            llm = get_readme_llm()
             messages = [
                 SystemMessage(content=system_prompt),
                 HumanMessage(content=user_prompt),

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback } from "react";
+import { useKept } from "@/stores/kept";
 
 export interface ArchNodeData {
   label: string;
@@ -45,7 +46,8 @@ export interface Diagram {
 }
 
 export function useDiagram(repoId: string, analysisStatus?: string) {
-  const [diagram, setDiagram] = useState<Diagram | null>(null);
+  // Kept between menus, so a map that was already drawn is there at once.
+  const diagram = useKept((kept) => kept.diagrams[repoId] ?? null);
   const [loading, setLoading] = useState(true);
 
   const fetchDiagram = useCallback(async () => {
@@ -77,7 +79,10 @@ export function useDiagram(repoId: string, analysisStatus?: string) {
         result = await fetchDiagram();
       }
       if (!cancelled) {
-        setDiagram(result);
+        // Every analysis saves a new diagram, so the same id means nothing to redraw.
+        if (result && result.id !== useKept.getState().diagrams[repoId]?.id) {
+          useKept.setState(({ diagrams }) => ({ diagrams: { ...diagrams, [repoId]: result } }));
+        }
         setLoading(false);
       }
     }

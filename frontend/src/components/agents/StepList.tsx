@@ -15,8 +15,8 @@ const MARK: Record<WorkStep["state"], string> = {
 };
 const SPOKEN = { done: "Done: ", now: "Working on: ", todo: "Next: ", failed: "Failed at: ", stopped: "You stopped it at: " };
 
-/** What an agent is doing: finished steps get a filled check, the current one spins. */
-export default function StepList({ steps }: { steps: WorkStep[] }) {
+/** What an agent is doing: finished steps get a filled check, the current one spins. `doing` goes under the current one, which then shines. */
+export default function StepList({ steps, doing }: { steps: WorkStep[]; doing?: React.ReactNode }) {
   return (
     <ol>
       {steps.map((step, i) => (
@@ -35,8 +35,9 @@ export default function StepList({ steps }: { steps: WorkStep[] }) {
           </span>
           <span className="min-w-0 text-[13px] leading-5">
             <span className="sr-only">{SPOKEN[step.state]}</span>
-            <span className={step.state === "todo" ? "text-on-surface-variant" : "font-medium text-on-surface"}>{step.text}</span>
+            <span className={step.state === "todo" ? "text-on-surface-variant" : `font-medium ${doing && step.state === "now" ? "shine" : "text-on-surface"}`}>{step.text}</span>
             {step.detail && <span className="block text-xs break-words text-on-surface-variant">{step.detail}</span>}
+            {doing && step.state === "now" && <span className="block text-on-surface-variant">{doing}</span>}
           </span>
         </li>
       ))}

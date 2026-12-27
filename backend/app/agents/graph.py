@@ -30,7 +30,8 @@ def create_analysis_graph():
     workflow.add_node("critique", critique_node)
 
     workflow.set_entry_point("git_cloner")
-    workflow.add_edge("git_cloner", "ast_parser")
+    # Without a copy of the code, later steps only hide the real error with their own.
+    workflow.add_conditional_edges("git_cloner", lambda state: END if state.get("error") else "ast_parser")
     workflow.add_edge("ast_parser", "embedder")
     workflow.add_edge("embedder", "architect")
     workflow.add_edge("architect", "critique")

@@ -178,6 +178,11 @@ def git_cloner_node(state: Dict[str, Any]) -> Dict[str, Any]:
         }
 
     except GitCommandError as e:
+        # git keeps the files it already wrote when the disk fills up.
+        cleanup_clone(repo_id)
+        if re.search(r"unable to write file|No space left on device", str(e)):
+            message = "This repository is too large for the space left on the server"
+            return {"error": message, "current_step": "error", "progress_log": [f"❌ {message}"]}
         return {
             "error": f"Git clone failed: {_redact(str(e), state.get('github_token'))}",
             "current_step": "error",
@@ -187,5 +192,5 @@ def git_cloner_node(state: Dict[str, Any]) -> Dict[str, Any]:
         return {
             "error": f"Unexpected error during cloning: {_redact(str(e), state.get('github_token'))}",
             "current_step": "error",
-            "progress_log": [f"❌ Unexpected error: {str(e)}"],
+            "progress_log": [f"❌ Unexpected error: {_redact(str(e), state.get('github_token'))}"],
         }

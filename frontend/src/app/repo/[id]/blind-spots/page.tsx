@@ -7,6 +7,7 @@ import StopButton from "@/components/agents/StopButton";
 import StepList, { type WorkStep } from "@/components/agents/StepList";
 import DiagramCanvas from "@/components/diagram/DiagramCanvas";
 import { useDiagram } from "@/hooks/useDiagram";
+import { useKept } from "@/stores/kept";
 
 type State = "red" | "amber" | "green";
 
@@ -34,6 +35,14 @@ interface Overview {
   open: Question | null;
   history: Question[];
 }
+
+/** The last look at the server, and the answer just given. */
+export interface SpotsView {
+  data: Overview | null;
+  result: Question | null;
+}
+
+const NOTHING_YET: SpotsView = { data: null, result: null };
 
 const STATES: Record<State, { colour: string; label: string }> = {
   red: { colour: "#f43f5e", label: "Not shown yet" },
@@ -74,18 +83,26 @@ function Answered({ item }: { item: Question }) {
 export default function BlindSpotsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = React.use(params);
   const { diagram } = useDiagram(id, "complete");
-  const [data, setData] = useState<Overview | null>(null);
-  const [result, setResult] = useState<Question | null>(null);
+  const { data, result } = useKept((kept) => kept.blindSpots[id] ?? NOTHING_YET);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
 
+  const keep = useCallback(
+    (change: Partial<SpotsView>) =>
+      useKept.setState(({ blindSpots }) => ({
+        blindSpots: { ...blindSpots, [id]: { ...(blindSpots[id] ?? NOTHING_YET), ...change } },
+      })),
+    [id]
+  );
+
+  // What was on screen last time stays there while this looks for anything newer.
   const load = useCallback(
     () =>
       fetch(`/api/repos/${id}/blind-spots`, { cache: "no-store" })
         .then((res) => (res.ok ? res.json() : Promise.reject()))
-        .then(setData)
+        .then((data) => keep({ data }))
         .catch(() => setError("Blind Spots could not be loaded.")),
-    [id]
+    [id, keep]
   );
 
   useEffect(() => {
@@ -124,14 +141,14 @@ export default function BlindSpotsPage({ params }: { params: Promise<{ id: strin
   };
 
   const ask = () => {
-    setResult(null);
+    keep({ result: null });
     post("question");
   };
 
   const answer = async (choice: number | null) => {
     if (!data?.open) return;
     const reply = await post(`questions/${data.open.id}/answer`, { choice });
-    if (reply?.status === "answered") setResult(reply);
+    if (reply?.status === "answered") keep({ result: reply });
   };
 
   // Kept stable, or every look at the server would redraw the diagram.
