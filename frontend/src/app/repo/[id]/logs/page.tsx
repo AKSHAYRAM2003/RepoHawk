@@ -1,52 +1,60 @@
 "use client";
 
 import React, { useEffect, useRef } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { TerminalSquare, RefreshCw, AlertTriangle, CheckCircle, Flame, ArrowLeft } from "lucide-react";
+import { RefreshCw, AlertTriangle, Check, X } from "lucide-react";
 import { useRepoAnalysis } from "@/hooks/useRepoAnalysis";
+import { ANALYSIS_STEPS, Elapsed, asTime, stepNow } from "@/components/dashboard/AnalysisProgress";
+import WorkingWords from "@/components/dashboard/WorkingWords";
+import StopButton from "@/components/agents/StopButton";
 import Link from "next/link";
 
-function LogEntry({ entry, index, isLatest }: { entry: { step: string; log: string; status: string }; index: number; isLatest: boolean }) {
-  let colorClass = "text-slate-300";
-  if (entry.log.startsWith("✅")) {
-    colorClass = "text-emerald-400 font-semibold";
-  } else if (entry.log.startsWith("❌")) {
-    colorClass = "text-rose-400 font-semibold";
-  } else if (entry.log.startsWith("⚠️")) {
-    colorClass = "text-amber-400 font-semibold";
-  } else if (entry.log.startsWith("📡")) {
-    colorClass = "text-blue-400";
-  }
+type Level = "done" | "warning" | "failed" | "info";
 
+const NAMES: Record<string, string> = {
+  git_cloner: "download", ast_parser: "read", embedder: "index", architect: "map", critique: "check",
+};
+
+const STATUS = {
+  loading: { text: "Loading", dot: "bg-outline" },
+  queued: { text: "Waiting to start", dot: "bg-amber-500" },
+  running: { text: "Running", dot: "bg-[#14b8a0] motion-safe:animate-pulse" },
+  complete: { text: "Completed", dot: "bg-[#0b8f6f]" },
+  failed: { text: "Did not finish", dot: "bg-[#d43d51]" },
+};
+
+const MARK: Record<Level, React.ReactNode> = {
+  done: <Check size={13} strokeWidth={2.5} aria-label="Done" className="text-[#0b8f6f] [.dark_&]:text-[#4fd3b0]" />,
+  warning: <AlertTriangle size={13} aria-label="Warning" className="text-amber-600 [.dark_&]:text-amber-400" />,
+  failed: <X size={13} strokeWidth={2.5} aria-label="Failed" className="text-[#d43d51] [.dark_&]:text-[#ff8a99]" />,
+  info: null,
+};
+
+/** The server marks each line with an emoji. That becomes a level, and folders on the server are left out. */
+function readLine(log: string): { level: Level; text: string } {
+  const level = log.startsWith("✅") || log.startsWith("🎉") ? "done" : log.startsWith("⚠") ? "warning" : log.startsWith("❌") ? "failed" : "info";
+  const text = log.replace(/^[^\p{L}\p{N}]+/u, "").replace(/^(Cloned \S+) to \/\S+$/, "$1");
+  return { level, text };
+}
+
+/** One line: its number, the step it belongs to, how it went, and what it says. */
+function Row({ number, step, mark, children }: { number: number; step: string; mark?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 12, height: 0 }}
-      animate={{ opacity: 1, y: 0, height: "auto" }}
-      transition={{ duration: 0.35, ease: "easeOut", delay: index * 0.02 }}
-      className={`flex items-start gap-2 ${colorClass} ${isLatest ? "relative" : ""}`}
-    >
-      <span className="text-slate-600 select-none shrink-0">[{entry.step}]</span>
-      <motion.span
-        initial={isLatest ? { clipPath: "inset(0 100% 0 0)" } : undefined}
-        animate={isLatest ? { clipPath: "inset(0 0% 0 0)" } : undefined}
-        transition={{ duration: 0.5, ease: "easeOut", delay: 0.2 }}
-        className="whitespace-pre-wrap break-all"
-      >
-        {entry.log}
-      </motion.span>
-    </motion.div>
+    <li className="grid grid-cols-[1.75rem_1rem_minmax(0,1fr)] items-baseline gap-x-3 px-4 py-1 hover-surface sm:grid-cols-[1.75rem_5.5rem_1rem_minmax(0,1fr)] sm:px-5">
+      <span aria-hidden className="text-right text-on-surface-variant/60 tabular-nums select-none">{number}</span>
+      <span className="text-on-surface-variant max-sm:hidden">{step}</span>
+      <span className="self-start pt-[3.5px]">{mark}</span>
+      <span className="break-words">{children}</span>
+    </li>
   );
 }
 
 export default function LogsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = React.use(params);
-  const { repo, status, logs, currentStep, error, isNotFound, refetch, stopAnalysis, retryAnalysis } = useRepoAnalysis(id);
+  const { repo, status, logs, error, isNotFound, stopAnalysis, retryAnalysis } = useRepoAnalysis(id);
   const logsEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (logsEndRef.current) {
-      logsEndRef.current.scrollIntoView({ behavior: "smooth" });
-    }
+    logsEndRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [logs]);
 
   if (isNotFound) {
@@ -57,8 +65,8 @@ export default function LogsPage({ params }: { params: Promise<{ id: string }> }
             <AlertTriangle size={32} />
           </div>
           <div>
-            <h2 className="text-2xl font-bold text-slate-900 dark:text-white">Workspace Not Found</h2>
-            <p className="text-slate-500 dark:text-slate-400 text-sm mt-2 max-w-md">
+            <h2 className="text-2xl font-bold text-slate-900 [.dark_&]:text-white">Workspace Not Found</h2>
+            <p className="text-slate-500 [.dark_&]:text-slate-400 text-sm mt-2 max-w-md">
               This repository workspace does not exist or has been deleted.
             </p>
           </div>
@@ -73,170 +81,72 @@ export default function LogsPage({ params }: { params: Promise<{ id: string }> }
     );
   }
 
-  const getStepDisplayName = (step: string) => {
-    switch (step) {
-      case "git_cloner": return "Cloning codebase...";
-      case "ast_parser": return "Parsing AST & functions...";
-      case "embedder": return "Vectorizing chunks...";
-      case "architect": return "Mapping architecture...";
-      case "critique": return "Reviewing mapping quality...";
-      case "connected": return "Initializing connection...";
-      default: return step;
-    }
-  };
+  const working = status === "running" || status === "queued";
+  const lines = logs.filter((line) => line.step !== "connected"); // the stream's own greeting
+  const step = stepNow(logs);
+  const started = asTime(repo?.analysis_started_at);
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.4 }}
-      className="w-full h-full flex flex-col bg-surface text-slate-100 p-5 md:p-8 font-sans overflow-hidden"
-    >
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
-        <div>
-          <h1 className="text-lg leading-tight tracking-[-0.025em] text-on-surface">Analysis logs</h1>
-          <p className="text-[13px] text-on-surface-variant">{repo?.name || id}</p>
+    <div className="w-full h-full flex flex-col gap-5 bg-surface p-5 md:p-8 overflow-hidden">
+      <div className="flex items-center justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-lg leading-tight tracking-[-0.025em] text-on-surface">Analysis log</h1>
+          <p className="truncate text-[13px] text-on-surface-variant">{repo ? `${repo.owner}/${repo.name}` : "\u00a0"}</p>
         </div>
-
-        <div className="flex items-center gap-3">
-          {status === "running" && (
-            <span className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-500/10 text-blue-700 [.dark_&]:text-blue-400 border border-blue-500/20 animate-pulse">
-              <RefreshCw size={12} className="animate-spin" />
-              Running: {getStepDisplayName(currentStep)}
-            </span>
-          )}
-          {status === "queued" && (
-            <span className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-700 [.dark_&]:text-amber-400 border border-amber-500/20">
-              <Flame size={12} className="animate-pulse" />
-              Queued
-            </span>
-          )}
-          {status === "complete" && (
-            <span className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-700 [.dark_&]:text-emerald-400 border border-emerald-500/20">
-              <CheckCircle size={12} />
-              Completed
-            </span>
-          )}
-          {status === "failed" && (
-            <span className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-rose-500/10 text-rose-700 [.dark_&]:text-rose-400 border border-rose-500/20">
-              <AlertTriangle size={12} />
-              Failed
-            </span>
-          )}
-
-          {status === "running" || status === "queued" ? (
-            <button
-              onClick={stopAnalysis}
-              className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-rose-600 hover:bg-rose-500 rounded-xl text-white active:scale-95 transition-all cursor-pointer shadow-sm shadow-rose-900/10"
-            >
-              <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
-              Stop Analysis
-            </button>
-          ) : (
-            <button
-              onClick={retryAnalysis}
-              className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold border border-outline-variant rounded-xl text-on-surface hover-surface active:scale-95 transition-all cursor-pointer shadow-sm"
-            >
-              <RefreshCw size={12} />
-              Start Analysis
-            </button>
-          )}
-        </div>
+        {working ? (
+          <div className="w-28 shrink-0"><StopButton onStop={stopAnalysis} /></div>
+        ) : (
+          <button
+            type="button"
+            onClick={retryAnalysis}
+            disabled={status === "loading"}
+            className="flex shrink-0 cursor-pointer items-center gap-2 rounded-xl border border-outline-variant px-4 py-2.5 text-sm font-semibold text-on-surface transition-colors hover-surface disabled:opacity-40"
+          >
+            <RefreshCw size={14} />
+            Analyze again
+          </button>
+        )}
       </div>
 
-      {/* Main Terminal Window */}
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4, delay: 0.15 }}
-        className="flex-1 min-h-0 rounded-2xl border border-outline-variant bg-[#101010] flex flex-col overflow-hidden relative"
-      >
-        {/* Terminal Title Bar */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
-          <div className="flex gap-1.5">
-            <div className="w-3 h-3 rounded-full bg-[#ff5f56] shadow-inner opacity-80" />
-            <div className="w-3 h-3 rounded-full bg-[#ffbd2e] shadow-inner opacity-80" />
-            <div className="w-3 h-3 rounded-full bg-[#27c93f] shadow-inner opacity-80" />
-          </div>
-          <span className="font-mono text-xs text-slate-500 select-none">repohawk-worker.sh</span>
-          <div className="w-12" />
-        </div>
+      <section aria-label="Log" className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-outline-variant bg-surface-lowest">
+        <header className="flex items-center justify-between gap-4 border-b border-outline-variant bg-surface-low px-4 py-2.5 text-xs text-on-surface-variant sm:px-5">
+          <p role="status" className="flex items-center gap-2 font-medium text-on-surface">
+            <span aria-hidden className={`size-2 rounded-full ${STATUS[status].dot}`} />
+            {STATUS[status].text}
+          </p>
+          <p className="flex gap-4 tabular-nums">
+            {started && <span>Started {new Date(started).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}</span>}
+            {status === "running" && <Elapsed since={repo?.analysis_started_at} />}
+          </p>
+        </header>
 
-        {/* Terminal Body */}
-        <div className="flex-1 overflow-y-auto p-6 font-mono text-[13px] leading-relaxed space-y-3 scrollbar-thin scrollbar-thumb-slate-800">
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.2 }}
-            className="text-slate-500"
-          >
-            [System Log Initialized - {new Date(repo?.created_at || new Date().toISOString()).toLocaleTimeString()}]
-          </motion.div>
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.3 }}
-            className="text-slate-500"
-          >
-            $ repohawk analyze --id={id} --url={repo?.github_url || "Fetching URL..."}
-          </motion.div>
-
-          <AnimatePresence initial={false}>
-            {logs.map((entry, index) => (
-              <LogEntry
-                key={`${entry.step}-${index}`}
-                entry={entry}
-                index={index}
-                isLatest={index === logs.length - 1 && (status === "running" || status === "queued")}
-              />
-            ))}
-          </AnimatePresence>
-
-          {status === "running" && (
-            <motion.div
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="flex items-center gap-2 text-blue-400"
-            >
-              <span className="text-slate-600 select-none">[{currentStep}]</span>
-              <span className="flex items-center gap-2">
-                <RefreshCw size={12} className="animate-spin" />
-                Processing next node in LangGraph pipeline...
-              </span>
-            </motion.div>
+        <div className="log-text flex-1 overflow-y-auto py-3 text-[12.5px] leading-5 text-on-surface">
+          <ol>
+            {lines.map((line, i) => {
+              const { level, text } = readLine(line.log);
+              const name = NAMES[line.step] ?? "analysis";
+              const first = i === 0 || (NAMES[lines[i - 1].step] ?? "analysis") !== name;
+              return (
+                <Row key={`${line.step}-${i}`} number={i + 1} step={first ? name : ""} mark={MARK[level]}>
+                  <span className={level === "failed" ? "text-[#d43d51] [.dark_&]:text-[#ff8a99]" : undefined}>{text}</span>
+                </Row>
+              );
+            })}
+            {status === "running" && (
+              <Row number={lines.length + 1} step={NAMES[ANALYSIS_STEPS[step]?.id] ?? "analysis"}>
+                <span className="sr-only">{ANALYSIS_STEPS[step]?.label ?? "Finishing"}</span>
+                <WorkingWords step={step} />
+              </Row>
+            )}
+          </ol>
+          {status === "queued" && <p className="px-5 text-on-surface-variant">Waiting for a free place to run.</p>}
+          {!working && status !== "loading" && lines.length === 0 && !error && (
+            <p className="px-5 text-on-surface-variant">Nothing was logged for this analysis.</p>
           )}
-
-          {status === "queued" && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              className="text-slate-400 flex items-center gap-2"
-            >
-              <span className="text-slate-600 select-none">[queued]</span>
-              <span className="flex items-center gap-2 animate-pulse">
-                ⏳ Waiting in queue for an available agent...
-              </span>
-            </motion.div>
-          )}
-
-          {error && (
-            <motion.div
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="flex items-start gap-2 text-rose-400 border border-rose-500/20 bg-rose-500/5 p-3 rounded-lg mt-4"
-            >
-              <AlertTriangle className="flex-shrink-0 mt-0.5" size={16} />
-              <div>
-                <p className="font-bold">Fatal Pipeline Error:</p>
-                <p className="mt-1">{error}</p>
-              </div>
-            </motion.div>
-          )}
-
+          {error && <p role="alert" className="px-5 py-1.5 text-[#d43d51] [.dark_&]:text-[#ff8a99]">{error}</p>}
           <div ref={logsEndRef} />
         </div>
-      </motion.div>
-    </motion.div>
+      </section>
+    </div>
   );
 }
