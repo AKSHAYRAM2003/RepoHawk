@@ -8,6 +8,8 @@ import os
 import shutil
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from git import GitCommandError, Repo
+
 from app.agents.nodes.git_cloner import (
     validate_github_url,
     get_clone_path,
@@ -129,6 +131,21 @@ def test_clone_nonexistent_repo_returns_error():
 
     # Cleanup just in case
     cleanup_clone("test-nonexistent")
+
+
+def test_full_disk_gives_a_short_message_and_leaves_nothing_behind(monkeypatch):
+    """A half-written copy must not keep using the space that ran out"""
+    def out_of_space(url, path, **kwargs):
+        os.makedirs(os.path.join(path, ".git"))
+        raise GitCommandError("git clone", 128, stderr="error: unable to write file docs/a.md\n" * 500)
+
+    monkeypatch.setattr(Repo, "clone_from", out_of_space)
+
+    result = git_cloner_node({"repo_url": "https://github.com/owner/huge", "repo_id": "test-full-disk"})
+
+    assert result["error"] == "This repository is too large for the space left on the server"
+    assert result["progress_log"] == [f"❌ {result['error']}"]
+    assert not os.path.exists(get_clone_path("test-full-disk"))
 
 
 def test_cleanup_nonexistent_path():

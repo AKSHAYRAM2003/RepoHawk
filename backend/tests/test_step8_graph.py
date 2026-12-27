@@ -23,3 +23,26 @@ def test_each_step_runs_once_in_order():
             p.stop()
 
     assert calls == STEPS
+
+
+def test_a_failed_copy_stops_the_run_and_keeps_its_own_error():
+    calls = []
+
+    def failed_copy(state):
+        return {"error": "copy failed", "current_step": "error"}
+
+    def step(name):
+        return lambda state: calls.append(name) or {"error": "a later error"}
+
+    patches = [patch("app.agents.graph.git_cloner_node", failed_copy)]
+    patches += [patch(f"app.agents.graph.{name}", step(name)) for name in STEPS[1:]]
+    for p in patches:
+        p.start()
+    try:
+        result = create_analysis_graph().invoke({"repo_url": "https://github.com/test/repo", "repo_id": "test-id"})
+    finally:
+        for p in patches:
+            p.stop()
+
+    assert calls == []
+    assert result["error"] == "copy failed"
