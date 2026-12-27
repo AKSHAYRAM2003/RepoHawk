@@ -298,6 +298,13 @@ def get_rewrite_llm():
     return get_llm(model=settings.MODEL_REWRITE, temperature=0.0, timeout=15.0, max_tokens=2_000)
 
 
+def get_readme_llm():
+    """README writer. Uses the chat model, with more time for a long reply."""
+    if settings.LLM_PROVIDER_CHAT == "bedrock":
+        return get_chat_llm()
+    return get_llm(model=settings.MODEL_CHAT, temperature=0.3, timeout=120.0, max_tokens=8_000)
+
+
 def get_diagram_llm():
     """Architect Agent. Routes to Bedrock when LLM_PROVIDER_DIAGRAM=bedrock."""
     if settings.LLM_PROVIDER_DIAGRAM == "bedrock":
