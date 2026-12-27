@@ -5,18 +5,7 @@ import { Copy, Download, FolderClosed, Loader2 } from "lucide-react";
 import { AgentHeader } from "@/components/dashboard/AgentIcon";
 import StopButton from "@/components/agents/StopButton";
 import Dropdown from "@/components/ui/dropdown";
-
-interface Pack {
-  text: string;
-  tokens: number;
-  budget: number;
-  filename: string;
-  full: { path: string; tokens: number }[];
-  outlined: string[];
-  left_out: { path: string; why: string }[];
-  left_out_count: number;
-  masked: number;
-}
+import { startPack, stopPack, updatePackRun, usePackRun } from "@/stores/backpack";
 
 const SIZES = [
   { budget: 32000, name: "32k", use: "Quick question" },
@@ -67,50 +56,21 @@ function FileList({ title, rows, total = rows.length }: { title: string; rows: {
 
 export default function BackpackPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = React.use(params);
-  const [budget, setBudget] = useState(128000);
-  const [folder, setFolder] = useState("");
-  const [folders, setFolders] = useState<string[]>([]);
-  const [pack, setPack] = useState<Pack | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [stopped, setStopped] = useState(false);
+  const { budget, folder, folders, pack, error, busy, stopped } = usePackRun(id);
   const [copied, setCopied] = useState<string | null>(null);
 
   // Without the file list, the whole repository is still on offer.
   useEffect(() => {
     fetch(`/api/repos/${id}/files`, { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : Promise.reject()))
-      .then((data) => setFolders(foldersOf(data.files)))
-      .catch(() => setFolders([]));
+      .then((data) => updatePackRun(id, { folders: foldersOf(data.files) }))
+      .catch(() => {});
   }, [id]);
 
-  const submit = async (event: React.FormEvent) => {
+  const submit = (event: React.FormEvent) => {
     event.preventDefault();
-    setBusy(true);
-    setError(null);
     setCopied(null);
-    setStopped(false);
-    try {
-      const res = await fetch(`/api/repos/${id}/backpack`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ budget, folder }),
-      });
-      const reply = await res.json();
-      if (reply.stopped) setStopped(true);
-      else if (res.ok) setPack(reply);
-      else setError(typeof reply.detail === "string" ? reply.detail : "Packing did not work. Try again.");
-    } catch {
-      setError("The server could not be reached. Try again.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  // The pack request itself then comes back as stopped.
-  const stop = async () => {
-    const res = await fetch(`/api/repos/${id}/backpack/stop`, { method: "POST" }).catch(() => null);
-    if (!res?.ok) setError("Packing could not be stopped. Try again.");
+    startPack(id, budget, folder);
   };
 
   const copy = async () => {
@@ -153,7 +113,7 @@ export default function BackpackPage({ params }: { params: Promise<{ id: string 
                     name="budget"
                     className="accent-primary-accent"
                     checked={budget === size.budget}
-                    onChange={() => setBudget(size.budget)}
+                    onChange={() => updatePackRun(id, { budget: size.budget })}
                   />
                   <span>
                     {size.name} <span className="font-normal text-on-surface-variant">{size.use}</span>
@@ -170,14 +130,14 @@ export default function BackpackPage({ params }: { params: Promise<{ id: string 
               icon={<FolderClosed size={16} />}
               items={[{ value: "", label: "Whole repository" }, ...folders.map((name) => ({ value: name, label: name }))]}
               value={folder}
-              onChange={setFolder}
+              onChange={(folder) => updatePackRun(id, { folder })}
               className="max-w-sm"
             />
           </div>
 
           {busy ? (
             <div className="max-w-sm">
-              <StopButton onStop={stop} />
+              <StopButton onStop={() => stopPack(id)} />
             </div>
           ) : (
             <button type="submit" className={mainButton}>
@@ -188,7 +148,7 @@ export default function BackpackPage({ params }: { params: Promise<{ id: string 
 
         {busy && (
           <p role="status" className="flex items-center gap-2 text-xs text-on-surface-variant">
-            <Loader2 className="w-3 h-3 animate-spin" /> Packing. Large repositories can take a minute.
+            <Loader2 className="w-3 h-3 animate-spin" /> Packing. Large repositories can take a minute, and you can open other menus meanwhile.
           </p>
         )}
         {stopped && <p role="status" className="text-xs text-on-surface-variant">You stopped it before it finished.</p>}

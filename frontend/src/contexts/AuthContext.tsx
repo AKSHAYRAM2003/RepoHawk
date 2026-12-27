@@ -3,6 +3,7 @@
 import { createContext, useContext, useState, ReactNode, useMemo } from "react";
 import { useUser, useClerk, useAuth as useClerkAuth } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
+import { forgetKept } from "@/stores/kept";
 
 export interface User {
   id: string;
@@ -70,6 +71,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = async () => {
     await signOut({ redirectUrl: "/" });
+    forgetKept();
     router.push("/");
   };
 
