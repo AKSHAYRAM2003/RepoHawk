@@ -153,6 +153,7 @@ export function useRepoAnalysis(repoId: string) {
       setError(null);
       setCurrentStep("git_cloner");
       setStatus("queued");
+      setRepo((prev) => prev && { ...prev, analysis_started_at: null }); // or the clock shows the last run
       const res = await fetch(`/api/repos/${repoId}/retry`, {
         method: "POST"
       });

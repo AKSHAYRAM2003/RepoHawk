@@ -725,3 +725,138 @@ button.traffic-light::before {
 .dark .landing {
   --color-primary: #b0c4f6;
 }
+
+/* ── Waiting for an analysis ───────────────────────────────────────────────── */
+/* Light that passes over the words of whatever is being worked on. */
+.shine {
+  --glint: #14b8a0;
+  color: transparent;
+  background: linear-gradient(100deg, var(--on-surface) 38%, var(--glint) 50%, var(--on-surface) 62%) 100% 0 / 280% 100%;
+  background-clip: text;
+  animation: shine 2.4s linear infinite;
+}
+
+.dark .shine {
+  --glint: #4fd3b0;
+}
+
+@keyframes shine {
+  to { background-position: 0 0; }
+}
+
+.working-words {
+  display: block;
+  animation: working-words 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes working-words {
+  from { opacity: 0; transform: translateY(6px); filter: blur(3px); }
+}
+
+/* The app maps font-mono to its own typeface, but a log needs columns that line up. */
+.log-text {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+/* The map sketch. MapSketch.tsx moves these variables from 0 to 1 as the pointer works. */
+.map-sketch [data-box],
+.map-sketch [data-link] {
+  --placed: 0;
+  --read: 0;
+  --indexed: 0;
+  --drawn: 0;
+  --checked: 0;
+}
+
+.sketch-body {
+  fill: var(--surface-container-lowest);
+  opacity: var(--placed);
+}
+
+.sketch-outline {
+  stroke: color-mix(in srgb, var(--box) calc(var(--indexed) * 70%), var(--outline-variant));
+  opacity: var(--placed);
+}
+
+.sketch-traced {
+  stroke: var(--box);
+  stroke-dasharray: 1;
+  stroke-dashoffset: calc(1 - var(--placed));
+  opacity: min(1, var(--placed) * 20);
+}
+
+.sketch-text {
+  fill: var(--on-surface);
+  opacity: 0.24;
+  transform: scaleX(var(--read));
+  transform-box: fill-box;
+  transform-origin: left;
+}
+
+.sketch-chip {
+  opacity: var(--indexed);
+  transform: scale(calc(0.4 + var(--indexed) * 0.6));
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.sketch-ripple {
+  fill: none;
+  stroke: var(--box);
+  stroke-width: 1.5;
+  opacity: calc(var(--indexed) * (1 - var(--indexed)) * 3);
+  transform: scale(calc(0.4 + var(--indexed)));
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.sketch-link {
+  stroke-dasharray: 1;
+  stroke-dashoffset: calc(1 - var(--drawn));
+  opacity: calc(min(1, var(--drawn) * 20) * 0.6);
+}
+
+.sketch-check {
+  opacity: min(1, var(--checked) * 2);
+  transform: scale(calc(0.5 + var(--checked) * 0.5));
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.sketch-check path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: calc(1 - var(--checked));
+}
+
+.sketch-pointer {
+  filter: drop-shadow(0 2px 3px rgb(20 35 92 / 0.28));
+  transition: opacity 0.2s;
+}
+
+.sketch-glow {
+  fill: #14b8a0;
+  opacity: 0.16;
+}
+
+.sketch-carried {
+  fill: var(--surface-container-lowest);
+  stroke: var(--primary);
+  stroke-width: 1.25;
+  opacity: 0;
+}
+
+.sketch-pointer[data-carries="true"] .sketch-carried {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shine {
+    animation: none;
+    color: inherit;
+    background: none;
+  }
+
+  .working-words {
+    animation: none;
+  }
+}
