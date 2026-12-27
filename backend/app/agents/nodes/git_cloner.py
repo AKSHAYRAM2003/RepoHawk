@@ -192,5 +192,5 @@ def git_cloner_node(state: Dict[str, Any]) -> Dict[str, Any]:
         return {
             "error": f"Unexpected error during cloning: {_redact(str(e), state.get('github_token'))}",
             "current_step": "error",
-            "progress_log": [f"❌ Unexpected error: {str(e)}"],
+            "progress_log": [f"❌ Unexpected error: {_redact(str(e), state.get('github_token'))}"],
         }

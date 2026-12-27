@@ -148,6 +148,19 @@ def test_full_disk_gives_a_short_message_and_leaves_nothing_behind(monkeypatch):
     assert not os.path.exists(get_clone_path("test-full-disk"))
 
 
+def test_unexpected_error_hides_the_token_everywhere(monkeypatch):
+    def broken(url, path, **kwargs):
+        raise ValueError(f"cannot use {url}")
+
+    monkeypatch.setattr(Repo, "clone_from", broken)
+
+    result = git_cloner_node({"repo_url": "https://github.com/owner/private", "repo_id": "test-token-leak",
+                              "github_token": "secret-token-value"})
+
+    assert result["current_step"] == "error"
+    assert "secret-token-value" not in str(result)
+
+
 def test_cleanup_nonexistent_path():
     """Cleanup should not crash if directory doesn't exist"""
     cleanup_clone("doesnt-exist-at-all-xyz")
