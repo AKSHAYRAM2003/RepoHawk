@@ -6,6 +6,7 @@ import { DiagramCompact } from "./DiagramCompact";
 import { Chat } from "./Chat";
 import { Scout } from "./Scout";
 import { BlindSpots } from "./BlindSpots";
+import { AGENTS_FPS, AGENTS_LENGTH, AgentsFilm } from "./AgentsFilm";
 
 const videos: { id: string; scene: FC; seconds: number; width: number; height: number; inApp?: boolean }[] = [
   { id: "diagram", scene: Diagram, seconds: 26, width: 1200, height: 680, inApp: true },
@@ -33,5 +34,6 @@ export const Root = () => (
         height={height}
       />
     ))}
+    <Composition id="agents-film" component={AgentsFilm} durationInFrames={AGENTS_LENGTH} fps={AGENTS_FPS} width={1920} height={1080} />
   </>
 );

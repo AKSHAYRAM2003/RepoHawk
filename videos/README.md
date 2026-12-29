@@ -21,6 +21,16 @@ npm run render -- chat --sheet /tmp/s   # 12 stills across the timeline, no vide
 
 Videos and posters go to `frontend/public/videos/`. Posters need `ffmpeg`. The frame, scale and quality for each video are at the top of `render.mjs`.
 
+The film about the three agents is `src/AgentsFilm.tsx`:
+
+```
+python3 agents-music.py film/agents-music.wav   # the music, needs numpy
+node agents.mjs                                 # film/repohawk-agents.mp4
+node agents.mjs --stills 10 25 38               # stills at these seconds
+```
+
+It uses screenshots of the app in `public/ui`, 1600 × 900 at double size. Git ignores them, the sound effects and the finished film, so keep a copy. The Blind Spots question and progress in it are examples.
+
 Fonts are copied into `public/` (ignored by git) from `frontend/public/fonts` and the Geist Mono package.
 
 ## Content
